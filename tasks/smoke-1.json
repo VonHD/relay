@@ -1,6 +1,9 @@
 {
  "acceptance": "from teamplan.names import initials\n\n\ndef test_two_words():\n    assert initials('ada lovelace') == 'AL'\n\n\ndef test_empty_and_spaces():\n    assert initials('') == ''\n    assert initials('  grace   hopper ') == 'GH'\n",
- "approved": null,
+ "approved": {
+  "by": "VonHD",
+  "commit": "69371084046e71662e1d3fdb83ab770d814ca403"
+ },
  "attempt": 1,
  "author": "VonHD via claude",
  "commit": "69371084046e71662e1d3fdb83ab770d814ca403",
@@ -30,7 +33,7 @@
  },
  "revision": 0,
  "run": "d9cb8dd115234289bff60d17b584fa00",
- "seq": 7,
+ "seq": 8,
  "spec": "Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.",
  "state": "reviewed"
 }
