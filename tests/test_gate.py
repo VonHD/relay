@@ -77,6 +77,15 @@ class Lab:
     def main(self):
         return sh("git", "--git-dir", self.origin, "rev-parse", "main")
 
+    def set_policy(self, **changes):
+        seed = self.tmp / "seed"
+        p = json.loads((seed / "relay/policy.json").read_text())
+        for k, v in changes.items():
+            p[k] = {**p[k], **v} if isinstance(v, dict) else v
+        (seed / "relay/policy.json").write_text(json.dumps(p))
+        self.commit(seed)
+        sh("git", "push", "-q", self.origin, "main", cwd=seed)
+
     def refused(self, *a, match=None, **k):
         with pytest.raises(Refused, match=match):
             self.gate.do(*a, **k)
@@ -153,12 +162,7 @@ def test_existing_tests_are_restored_even_when_tests_may_change(lab):
 
 
 def test_checks_time_out_and_kill_children(lab):
-    seed = lab.tmp / "seed"
-    p = json.loads((seed / "relay/policy.json").read_text())
-    p["check"]["timeout"] = 3
-    (seed / "relay/policy.json").write_text(json.dumps(p))
-    lab.commit(seed)
-    sh("git", "push", "-q", lab.origin, "main", cwd=seed)
+    lab.set_policy(check={"timeout": 3})
     _, _, t = lab.deliver({"src/value.py": "import subprocess, time\nsubprocess.Popen(['sleep', '4242'])\ntime.sleep(99)\n"})
     assert t["evidence"]["problems"] == ["checks timed out"]
     assert subprocess.run(["pgrep", "-f", "sleep 4242"]).returncode == 1
@@ -237,12 +241,7 @@ def test_review_rules(lab):
 
 
 def test_same_provider_cannot_review(lab):
-    seed = lab.tmp / "seed"
-    p = json.loads((seed / "relay/policy.json").read_text())
-    p["actors"]["claude-2"] = {"roles": ["reviewer"], "provider": "anthropic"}
-    (seed / "relay/policy.json").write_text(json.dumps(p))
-    lab.commit(seed)
-    sh("git", "push", "-q", lab.origin, "main", cwd=seed)
+    lab.set_policy(actors={"claude-2": {"roles": ["reviewer"], "provider": "anthropic"}})
     _, c, _ = lab.deliver()
     lab.refused("claude-2", "review", "T", commit=c, verdict="accept", match="different provider")
 

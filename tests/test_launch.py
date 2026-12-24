@@ -84,3 +84,13 @@ def test_duplicate_launch_starts_one_agent(go):
     with ThreadPoolExecutor(3) as x:
         out = list(x.map(lambda g: go([OK], [ACCEPT], gate=g), gates))
     assert go.calls("claude") == 1 and sum(o == ("merged", "done") for o in out) >= 1
+
+
+def test_a_returning_worker_that_lost_the_task_never_starts(go):
+    go([{"status": "quota", "resets_at": "09:00"}, OK], [ACCEPT])
+    go.lab.gate.do("codex", "takeover", "T", why="claude is at its limit")
+    go.lab.gate.do("antigravity", "claim", "T")
+    state, why = go([OK], [ACCEPT], resume=True)
+    assert state == "working" and "held by antigravity" in why
+    assert go.calls("claude") == 1 and go.calls("codex") == 0
+    assert go.lab.gate.task("T")["author"] == "antigravity"

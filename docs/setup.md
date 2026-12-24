@@ -23,7 +23,7 @@ In the repository, open **Settings > Deploy keys > Add deploy key**. Paste the c
 
 1. Download [`ruleset.json`](ruleset.json).
 2. Open **Settings > Rules > Rulesets > New ruleset > Import a ruleset** and choose the file.
-3. Check that it is active, covers `main` and `relay-ledger`, and lists only **Deploy keys** as able to bypass it. Then create it.
+3. Check that it is active, covers `main` and `relay-ledger`, and lists only **Deploy keys** as able to bypass it. Then create it. If GitHub refuses the file or drops **Deploy keys** from the bypass list, stop there and say so; without that bypass the gate itself would be locked out.
 
 From then on, only the gate can change `main`. To change the gate itself, the owner turns the ruleset off for a moment, or adds a bypass for that change.
 
