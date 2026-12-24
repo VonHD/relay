@@ -1,0 +1,59 @@
+{
+  "actors": {
+    "owner": {
+      "roles": [
+        "owner"
+      ],
+      "provider": "human"
+    },
+    "claude": {
+      "roles": [
+        "coordinator",
+        "author",
+        "reviewer"
+      ],
+      "provider": "anthropic"
+    },
+    "codex": {
+      "roles": [
+        "coordinator",
+        "author",
+        "reviewer"
+      ],
+      "provider": "openai"
+    },
+    "antigravity": {
+      "roles": [
+        "author",
+        "reviewer"
+      ],
+      "provider": "google"
+    }
+  },
+  "agent_paths": [
+    "src/",
+    "tests/",
+    "docs/"
+  ],
+  "owner_paths": [
+    "src/owner_only/"
+  ],
+  "protected_tests": [
+    "tests/"
+  ],
+  "max_corrections": 2,
+  "cross_provider_review": true,
+  "check": {
+    "command": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "tests"
+    ],
+    "timeout": 120,
+    "pythonpath": "src"
+  }
+}

@@ -1,0 +1,33 @@
+name: Relay gate
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+jobs:
+  gate:
+    # The comment is data. It is only ever read from the event file, never placed in a command.
+    if: startsWith(github.event.comment.body, '/relay ') && !github.event.issue.pull_request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: relay-gate          # holds the deploy key; must be limited to the main branch
+    permissions:
+      issues: write
+    steps:
+      - name: Run the gate
+        env:
+          RELAY_DEPLOY_KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1
+          # The key belongs to root. Code under test runs as `nobody` and cannot read it.
+          sudo install -d -m 700 /root/relay
+          printf '%s\n' "$RELAY_DEPLOY_KEY" | sudo tee /root/relay/key >/dev/null
+          sudo chmod 600 /root/relay/key
+          curl -fsS https://api.github.com/meta | python3 -c 'import json,sys; [print("github.com", k) for k in json.load(sys.stdin)["ssh_keys"]]' | sudo tee /root/relay/known_hosts >/dev/null
+          sudo cp "$GITHUB_EVENT_PATH" /root/relay/event.json
+          cd "$RUNNER_TEMP/gate"
+          sudo env GITHUB_TOKEN="$GITHUB_TOKEN" RELAY_DIR=/root/relay/ledger.git RELAY_REMOTE="git@github.com:$GITHUB_REPOSITORY.git" \
+            GIT_SSH_COMMAND="ssh -i /root/relay/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/root/relay/known_hosts" \
+            python3 -m relay.github /root/relay/event.json

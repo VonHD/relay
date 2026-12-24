@@ -1,0 +1,13 @@
+{
+  "actors": {
+    "VonHD": {"roles": ["owner", "coordinator"], "provider": "human"},
+    "VonHD via claude": {"roles": ["coordinator", "author"], "provider": "anthropic"},
+    "chatgpt-codex-connector[bot]": {"roles": ["reviewer"], "provider": "openai"}
+  },
+  "agent_paths": ["demo/"],
+  "owner_paths": ["demo/owner_only/"],
+  "protected_tests": ["demo/tests/"],
+  "max_corrections": 2,
+  "cross_provider_review": true,
+  "check": {"command": ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "demo/tests"], "pythonpath": "demo/src", "timeout": 120}
+}

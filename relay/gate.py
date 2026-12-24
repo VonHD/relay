@@ -1,0 +1,239 @@
+"""The gate: applies the rules, keeps the ledger in git, runs the checks and merges.
+
+The ledger is the branch `relay-ledger`: one JSON file per task, one commit per event. Every write
+is a compare-and-swap push, so any number of gate processes can run and only one wins each event.
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from . import rules
+from .rules import Refused, need
+
+LEDGER = "refs/heads/relay-ledger"
+MAIN = "refs/heads/main"
+IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost"}
+ACCEPTANCE = "relay_acceptance/test_acceptance.py"
+
+
+class Conflict(Exception):
+    pass
+
+
+class Gate:
+    def __init__(self, remote, workdir, actor="relay-gate"):
+        self.remote, self.dir, self.me = remote, Path(workdir), actor
+        if not (self.dir / "HEAD").exists():
+            subprocess.run(["git", "init", "-q", "--bare", str(self.dir)], check=True)
+
+    # -- git --------------------------------------------------------------------------------------
+    def git(self, *args, stdin=None, env=None, check=True, raw=False):
+        r = subprocess.run(["git", "--git-dir", str(self.dir), *args], input=stdin, capture_output=True, env={**os.environ, **IDENTITY, **(env or {})})
+        if check and r.returncode:
+            raise RuntimeError(f"git {args[0]}: {r.stderr.decode().strip()}")
+        return r.stdout if raw else r.stdout.decode().strip()
+
+    def fetch(self, ref):
+        """The remote's current commit for ref, fetched, or None if it does not exist."""
+        out = self.git("ls-remote", self.remote, ref)
+        if not out:
+            return None
+        commit = out.split()[0]
+        self.git("fetch", "-q", "--no-tags", self.remote, f"+{ref}:refs/relay/seen/{ref[len('refs/heads/'):]}")
+        return commit
+
+    def push(self, commit, ref, expect):
+        r = subprocess.run(["git", "--git-dir", str(self.dir), "push", "-q", "--porcelain", f"--force-with-lease={ref}:{expect or ''}", self.remote, f"{commit}:{ref}"], capture_output=True, text=True)
+        if r.returncode:
+            lost = any(w in r.stdout + r.stderr for w in ("stale info", "fetch first", "non-fast-forward", "cannot lock ref", "failed to update ref", "reference already exists"))
+            if lost or self.git("ls-remote", self.remote, ref).split("\t")[0] != (expect or ""):
+                raise Conflict(ref)
+            raise RuntimeError(f"push to {ref} refused: {r.stderr.strip()}")
+
+    def is_ancestor(self, a, b):
+        return subprocess.run(["git", "--git-dir", str(self.dir), "merge-base", "--is-ancestor", a, b]).returncode == 0
+
+    # -- ledger -----------------------------------------------------------------------------------
+    def policy(self):
+        main = self.fetch(MAIN)
+        policy = json.loads(self.git("show", f"{main}:relay/policy.json"))
+        policy["actors"][self.me] = {"roles": ["gate"], "provider": "relay"}
+        return policy
+
+    def read(self, task, tip):
+        text = self.git("show", f"{tip}:tasks/{task}.json", check=False) if tip else ""
+        return json.loads(text) if text else None
+
+    def task(self, task):
+        need(rules.TASK_ID.fullmatch(task), "bad task name")
+        t = self.read(task, self.fetch(LEDGER))
+        need(t is not None, "no such task")
+        return t
+
+    def tasks(self):
+        tip = self.fetch(LEDGER)
+        names = self.git("ls-tree", "--name-only", tip, "tasks/").splitlines() if tip else []
+        return {Path(n).stem: self.read(Path(n).stem, tip) for n in names}
+
+    def record(self, task, actor, op, args):
+        """Apply one event and store the result, retrying if another event got in first."""
+        need(rules.TASK_ID.fullmatch(task), "bad task name")
+        for wait in range(12):
+            policy, tip = self.policy(), self.fetch(LEDGER)
+            new = rules.apply(policy, self.read(task, tip), actor, op, args)
+            blob = self.git("hash-object", "-w", "--stdin", stdin=json.dumps(new, indent=1, sort_keys=True).encode())
+            with tempfile.TemporaryDirectory() as d:
+                index = {"GIT_INDEX_FILE": f"{d}/index"}
+                self.git("read-tree", *([tip] if tip else ["--empty"]), env=index)
+                self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},tasks/{task}.json", env=index)
+                tree = self.git("write-tree", env=index)
+            # The id matters: two identical events in the same second would otherwise be the same
+            # commit, and git would tell both writers that their push succeeded.
+            event = json.dumps({"id": uuid.uuid4().hex, "task": task, "actor": actor, "op": op, "state": new["state"], "attempt": new["attempt"], "commit": new["commit"], "why": args.get("why")})
+            commit = self.git("commit-tree", tree, *(["-p", tip] if tip else []), stdin=f"{task}: {op} by {actor}\n\n{event}\n".encode())
+            try:
+                self.push(commit, LEDGER, tip)
+                return new
+            except Conflict:
+                time.sleep(0.05 * (wait + 1))
+        raise RuntimeError("the ledger is too busy")
+
+    def history(self):
+        if not self.fetch(LEDGER):
+            return []
+        out = self.git("log", "--reverse", "--format=%aI%x00%b%x01", "refs/relay/seen/relay-ledger")
+        rows = (r.strip().split("\0") for r in out.split("\x01") if r.strip())
+        return [{"at": at, **json.loads(body)} for at, body in rows]
+
+    # -- operations people and workers use --------------------------------------------------------
+    def do(self, actor, op, task, **args):
+        """An outside request. Events only the gate may record are refused here, whoever asks."""
+        need(op in ("open", "claim", "resume", "submit", "review", "approve", "takeover", "cancel"), f"unknown request {op}")
+        need(actor != self.me, "requests need an outside identity")
+        if op in ("claim", "resume"):
+            args["run"] = uuid.uuid4().hex
+        if op == "submit" and "commit" not in args:
+            args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
+        new = self.record(task, actor, op, args)
+        return self.assignment(task, new) if op in ("claim", "resume") else new
+
+    def assignment(self, task, t):
+        return {"task": task, "role": "author", "attempt": t["attempt"], "run": t["run"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN),
+                "spec": t["spec"], "paths": t["paths"], "previous": t["evidence"], "corrections_left": t["max_corrections"] - t["corrections"]}
+
+    def review_assignment(self, task):
+        t = self.task(task)
+        need(t["state"] == "checked", f"nothing to review while {t['state']}")
+        return {"task": task, "role": "reviewer", "attempt": t["attempt"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN), "commit": t["commit"], "spec": t["spec"], "paths": t["paths"], "evidence": t["evidence"]}
+
+    # -- what the gate does itself ----------------------------------------------------------------
+    def advance(self, task):
+        """Do whatever is the gate's own next step. Safe to repeat, and to call after a crash."""
+        t = self.task(task)
+        try:
+            if t["state"] == "checking":
+                t = self.record(task, self.me, "checked", {"commit": t["commit"], **self.check(task, t)})
+            if t["state"] == "reviewed" and (not t["needs_owner"] or t["approved"]):
+                t = self.record(task, self.me, "merge", {})
+        except Refused:                         # another gate process already did this step
+            t = self.task(task)
+        return self.finish_merge(task, t) if t["state"] == "merging" else t
+
+    def finish_merge(self, task, t):
+        for _ in range(5):
+            main = self.fetch(MAIN)
+            self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
+            if self.is_ancestor(t["commit"], main):
+                op = "merged"
+            elif not self.is_ancestor(main, t["commit"]):
+                op = "outdated"
+            else:
+                try:
+                    self.push(t["commit"], MAIN, main)
+                except Conflict:
+                    continue
+                op = "merged"
+            try:
+                return self.record(task, self.me, op, {"commit": t["commit"]})
+            except Refused:
+                return self.task(task)
+        raise RuntimeError("main keeps moving")
+
+    def check(self, task, t):
+        """Run the project's checks on exactly this commit. The code under test is not trusted."""
+        policy, main = self.policy(), self.fetch(MAIN)
+        problems, tests, output = [], 0, ""
+        tip = self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
+        if not tip or self.git("cat-file", "-t", t["commit"], check=False) != "commit" or not self.is_ancestor(t["commit"], tip):
+            return {"ok": False, "problems": ["the submitted commit is no longer on its branch"], "tests": 0, "output": ""}
+        base = self.git("merge-base", main, t["commit"], check=False)
+        if not base:
+            return {"ok": False, "problems": ["shares no history with main"], "tests": 0, "output": ""}
+        fields = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"]).split("\0")
+        changed = [(meta.split()[1], path) for meta, path in zip(fields[::2], fields[1::2])]
+        if not changed:
+            problems.append("no changes")
+        for mode, path in changed:
+            if rules.under(path, rules.ALWAYS_PROTECTED) or not rules.under(path, t["paths"]):
+                problems.append(f"changed outside the task: {path}")
+            if mode in ("120000", "160000"):
+                problems.append(f"links and submodules are not accepted: {path}")
+        if not problems:
+            problems, tests, output = self.run_checks(policy, t, base)
+        return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:]}
+
+    def run_checks(self, policy, t, base):
+        top = Path(tempfile.mkdtemp(prefix="relay-check-"))
+        try:
+            tree = top / "tree"
+            tree.mkdir()
+            subprocess.run(["tar", "x", "-C", str(tree)], input=self.git("archive", t["commit"], raw=True), check=True)
+            # Tests that main already has are restored, so a change cannot weaken them.
+            protected = [p for p in policy["protected_tests"] if self.git("ls-tree", base, p.rstrip("/"))]
+            if protected:
+                subprocess.run(["tar", "x", "-C", str(tree)], input=self.git("archive", base, *protected, raw=True), check=True)
+            (tree / ACCEPTANCE).parent.mkdir(exist_ok=True)
+            (tree / ACCEPTANCE).write_text(t["acceptance"])
+            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(top), "PYTHONPATH": str(tree / policy["check"]["pythonpath"]), "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
+            drop = {}
+            if os.geteuid() == 0:               # never run a candidate's code as root
+                subprocess.run(["chown", "-R", "nobody", str(top)], check=True)
+                drop = {"user": "nobody", "group": "nogroup", "extra_groups": []}
+            cmd = [sys.executable if c == "python3" else c for c in policy["check"]["command"]] + [ACCEPTANCE, f"--junitxml={top}/report.xml"]
+            with open(top / "output.txt", "wb") as out:
+                p = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, **drop)
+                try:
+                    code = p.wait(policy["check"]["timeout"])
+                except subprocess.TimeoutExpired:
+                    code = None
+                finally:
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    p.wait()
+            output = (top / "output.txt").read_text(errors="replace")
+            if code is None:
+                return ["checks timed out"], 0, output
+            try:
+                cases = list(ET.parse(top / "report.xml").iter("testcase"))
+            except (OSError, ET.ParseError):
+                return ["checks ended without a report"], 0, output
+            ran = [c for c in cases if c.find("skipped") is None]
+            accepted = [c for c in ran if c.get("classname", "").startswith("relay_acceptance.") and c.find("failure") is None and c.find("error") is None]
+            problems = []
+            if code:
+                problems.append("checks failed")
+            elif len(accepted) < t["min_tests"]:
+                problems.append(f"only {len(accepted)} of at least {t['min_tests']} acceptance tests passed")
+            return problems, len(ran), output
+        finally:
+            shutil.rmtree(top, ignore_errors=True)

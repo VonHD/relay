@@ -1,0 +1,175 @@
+"""The rules, as one pure function: (task state, who, what) -> new task state, or Refused.
+
+No git, no network, no provider names. `actor` must come from the transport (an authenticated
+account), never from something an agent wrote.
+"""
+import ast
+import re
+from copy import deepcopy
+
+TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+ALWAYS_PROTECTED = ("relay/", ".github/")
+FINISHED = ("merged", "cancelled")
+
+
+class Refused(Exception):
+    pass
+
+
+def need(ok, why):
+    if not ok:
+        raise Refused(why)
+
+
+def under(path, prefixes):
+    return any(path == p or path.startswith(p if p.endswith("/") else p + "/") for p in prefixes)
+
+
+def branch(task, attempt):
+    return f"relay/{task}/a{attempt}"
+
+
+def count_tests(source):
+    return sum(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test") for n in ast.walk(ast.parse(source)))
+
+
+def role(policy, actor, *roles):
+    who = policy["actors"].get(actor)
+    need(who and set(who["roles"]) & set(roles), f"{actor} is not {' or '.join(roles)}")
+    return who
+
+
+def open_task(policy, t, actor, a):
+    role(policy, actor, "coordinator", "owner")
+    need(t is None, "a task with this name already exists")
+    paths = a["paths"]
+    need(paths and all(isinstance(p, str) and p and not p.startswith("/") and ".." not in p.split("/") for p in paths), "paths must be relative")
+    need(all(under(p, policy["agent_paths"]) for p in paths), f"agents may only change {policy['agent_paths']}")
+    need(not any(under(p, ALWAYS_PROTECTED) for p in paths), f"{ALWAYS_PROTECTED} can never be changed by a task")
+    limit = int(a.get("max_corrections", policy["max_corrections"]))
+    need(0 <= limit <= policy["max_corrections"], f"at most {policy['max_corrections']} corrections")
+    try:
+        tests = count_tests(a["acceptance"])
+    except SyntaxError as e:
+        raise Refused(f"acceptance tests do not parse: {e}")
+    need(tests, "acceptance needs at least one test")
+    owner = bool(a.get("needs_owner")) or any(under(p, policy["owner_paths"]) or under(o, [p]) for p in paths for o in policy["owner_paths"])
+    return {"state": "open", "spec": a["spec"], "acceptance": a["acceptance"], "min_tests": tests, "paths": paths, "max_corrections": limit,
+            "needs_owner": owner, "production": bool(a.get("production")), "attempt": 0, "corrections": 0,
+            "author": None, "run": None, "commit": None, "evidence": None, "review": None, "approved": None, "merged": None}
+
+
+def claim(policy, t, actor, a):
+    role(policy, actor, "author")
+    need(t["state"] == "open", f"task is {t['state']}" + (f", held by {t['author']}" if t["author"] else ""))
+    t.update(state="working", author=actor, attempt=t["attempt"] + 1, run=a["run"])
+
+
+def resume(policy, t, actor, a):
+    """The holder restarts its own interrupted work. The interrupted process can no longer submit."""
+    need(actor == t["author"], f"task is held by {t['author']}")
+    need(t["state"] in ("working", "failed"), f"nothing to resume while {t['state']}")
+    t["run"] = a["run"]
+
+
+def submit(policy, t, actor, a):
+    need(actor == t["author"], f"task is held by {t['author']}")
+    need(a["run"] == t["run"], "not the current run of this task")
+    need(t["state"] in ("working", "failed", "checked", "reviewed"), f"cannot submit while {t['state']}")
+    need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
+    need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
+    t.update(state="checking", commit=a["commit"], evidence=None, review=None, approved=None)
+
+
+def fail(t, evidence):
+    t["corrections"] += 1
+    t.update(state="escalated" if t["corrections"] > t["max_corrections"] else "failed", evidence=evidence)
+
+
+def checked(policy, t, actor, a):
+    role(policy, actor, "gate")
+    need(t["state"] == "checking" and a["commit"] == t["commit"], "result is for something no longer being checked")
+    evidence = {k: a[k] for k in ("commit", "ok", "problems", "tests", "output")}
+    if a["ok"]:
+        t.update(state="checked", evidence=evidence)
+    else:
+        fail(t, evidence)
+
+
+def review(policy, t, actor, a):
+    who = role(policy, actor, "reviewer")
+    need(t["state"] == "checked", f"nothing to review while {t['state']}")
+    need(actor != t["author"], "the author cannot review its own work")
+    if policy.get("cross_provider_review", True):
+        need(who["provider"] != policy["actors"][t["author"]]["provider"], "the reviewer must be from a different provider")
+    need(a["commit"] == t["commit"], "review is for a different commit")
+    need(a["verdict"] in ("accept", "reject"), "verdict is accept or reject")
+    result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
+    t["review"] = result
+    if a["verdict"] == "accept":
+        t["state"] = "reviewed"
+    else:
+        fail(t, {"commit": t["commit"], "ok": False, "problems": ["rejected in review", *map(str, result["findings"])], "tests": 0, "output": ""})
+
+
+def approve(policy, t, actor, a):
+    role(policy, actor, "owner")
+    need(t["state"] == "reviewed", f"nothing to approve while {t['state']}")
+    need(a["commit"] == t["commit"], "approval is for a different commit")
+    t["approved"] = {"by": actor, "commit": a["commit"]}
+
+
+def merge(policy, t, actor, a):
+    role(policy, actor, "gate")
+    need(t["state"] == "reviewed", f"cannot merge while {t['state']}")
+    need(not t["needs_owner"] or (t["approved"] or {}).get("commit") == t["commit"], "waiting for the owner to approve this commit")
+    t["state"] = "merging"
+
+
+def merged(policy, t, actor, a):
+    role(policy, actor, "gate")
+    need(t["state"] == "merging" and a["commit"] == t["commit"], "not merging this commit")
+    t.update(state="merged", merged=a["commit"])
+
+
+def outdated(policy, t, actor, a):
+    """Main moved under a finished change. The author updates it; this is not a correction."""
+    role(policy, actor, "gate")
+    need(t["state"] == "merging", "not merging")
+    t.update(state="working", evidence=None, review=None, approved=None)
+
+
+def takeover(policy, t, actor, a):
+    """The only way a claim ends without its holder. Silence alone never gets here."""
+    role(policy, actor, "owner", *([] if t["production"] else ["coordinator"]))
+    need(t["state"] not in ("open", "merging", *FINISHED), f"task is {t['state']}")
+    need(a.get("why"), "say why")
+    need(t["state"] != "escalated" or "owner" in policy["actors"][actor]["roles"], "only the owner can reopen an escalated task")
+    if t["state"] == "escalated":
+        t["corrections"] = 0
+    t.update(state="open", author=None, run=None, evidence=None, review=None, approved=None, commit=None)
+
+
+def cancel(policy, t, actor, a):
+    role(policy, actor, "owner", *([] if t["production"] else ["coordinator"]))
+    need(t["state"] not in ("merging", *FINISHED), f"task is {t['state']}")
+    t["state"] = "cancelled"
+
+
+OPS = {f.__name__: f for f in (claim, resume, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
+
+
+def apply(policy, task, actor, op, args):
+    """Return the new state. The input is never changed, so a refusal leaves nothing behind."""
+    try:
+        if op == "open":
+            return {**open_task(policy, task, actor, args), "seq": 1}
+        need(op in OPS, f"unknown operation {op}")
+        need(task is not None, "no such task")
+        new = deepcopy(task)
+        OPS[op](policy, new, actor, args)
+        new["seq"] += 1
+        return new
+    except (KeyError, TypeError, ValueError) as e:
+        raise Refused(f"malformed request: {e!r}")
