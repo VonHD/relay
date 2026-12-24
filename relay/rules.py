@@ -4,6 +4,7 @@ No git, no network, no provider names. `actor` must come from the transport (an 
 account), never from something an agent wrote.
 """
 import ast
+import hashlib
 import re
 from copy import deepcopy
 
@@ -57,20 +58,27 @@ def open_task(policy, t, actor, a):
     owner = bool(a.get("needs_owner")) or any(under(p, policy["owner_paths"]) or under(o, [p]) for p in paths for o in policy["owner_paths"])
     return {"state": "open", "spec": a["spec"], "acceptance": a["acceptance"], "min_tests": tests, "paths": paths, "max_corrections": limit,
             "needs_owner": owner, "production": bool(a.get("production")), "attempt": 0, "corrections": 0,
-            "author": None, "run": None, "commit": None, "evidence": None, "review": None, "approved": None, "merged": None}
+            "author": None, "run": None, "paused": None, "commit": None, "evidence": None, "review": None, "approved": None, "merged": None}
 
 
 def claim(policy, t, actor, a):
     role(policy, actor, "author")
     need(t["state"] == "open", f"task is {t['state']}" + (f", held by {t['author']}" if t["author"] else ""))
-    t.update(state="working", author=actor, attempt=t["attempt"] + 1, run=a["run"])
+    t.update(state="working", author=actor, attempt=t["attempt"] + 1, run=a["run"], paused=None)
 
 
 def resume(policy, t, actor, a):
     """The holder restarts its own interrupted work. The interrupted process can no longer submit."""
     need(actor == t["author"], f"task is held by {t['author']}")
     need(t["state"] in ("working", "failed"), f"nothing to resume while {t['state']}")
-    t["run"] = a["run"]
+    t.update(run=a["run"], paused=None)
+
+
+def suspend(policy, t, actor, a):
+    """The holder says it has stopped, for example at a usage limit. It keeps the task."""
+    need(actor == t["author"] and a["run"] == t["run"], "only the current run can suspend this task")
+    need(t["state"] in ("working", "failed"), f"nothing to suspend while {t['state']}")
+    t["paused"] = {"why": str(a["why"])[:200], "until": a.get("until")}
 
 
 def submit(policy, t, actor, a):
@@ -79,7 +87,7 @@ def submit(policy, t, actor, a):
     need(t["state"] in ("working", "failed", "checked", "reviewed"), f"cannot submit while {t['state']}")
     need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
     need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
-    t.update(state="checking", commit=a["commit"], evidence=None, review=None, approved=None)
+    t.update(state="checking", commit=a["commit"], paused=None, evidence=None, review=None, approved=None)
 
 
 def fail(t, evidence):
@@ -148,7 +156,7 @@ def takeover(policy, t, actor, a):
     need(t["state"] != "escalated" or "owner" in policy["actors"][actor]["roles"], "only the owner can reopen an escalated task")
     if t["state"] == "escalated":
         t["corrections"] = 0
-    t.update(state="open", author=None, run=None, evidence=None, review=None, approved=None, commit=None)
+    t.update(state="open", author=None, run=None, paused=None, evidence=None, review=None, approved=None, commit=None)
 
 
 def cancel(policy, t, actor, a):
@@ -157,7 +165,7 @@ def cancel(policy, t, actor, a):
     t["state"] = "cancelled"
 
 
-OPS = {f.__name__: f for f in (claim, resume, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
+OPS = {f.__name__: f for f in (claim, resume, suspend, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
 
 
 def apply(policy, task, actor, op, args):
@@ -169,6 +177,44 @@ def apply(policy, task, actor, op, args):
         need(task is not None, "no such task")
         new = deepcopy(task)
         OPS[op](policy, new, actor, args)
+        new["seq"] += 1
+        return new
+    except (KeyError, TypeError, ValueError) as e:
+        raise Refused(f"malformed request: {e!r}")
+
+
+# -- shared notes: what every assistant should know, whichever one Von talks to ----------------------
+KINDS = ("decision", "commitment", "question", "fact")
+
+
+def note_id(n):
+    """Names the exact words, so a confirmation cannot land on text that changed meanwhile."""
+    return hashlib.sha256(f"{n['kind']}\0{n['text']}".encode()).hexdigest()
+
+
+def apply_note(policy, n, actor, op, a):
+    try:
+        who = role(policy, actor, "owner", "coordinator", "author", "reviewer")
+        owner = "owner" in who["roles"]
+        if op == "note":
+            need(a["kind"] in KINDS, f"kind is one of {', '.join(KINDS)}")
+            need(isinstance(a["text"], str) and 0 < len(a["text"]) <= 2000, "text must be 1 to 2000 characters")
+            need(owner or a["kind"] in ("question", "fact") or "coordinator" in who["roles"], "only a coordinator can report a decision or commitment")
+            need(owner or not (n and n["confirmed_by"]), "the owner confirmed this one; propose the change under a new name")
+            return {"kind": a["kind"], "text": a["text"], "by": actor, "confirmed_by": actor if owner else None, "settled": None, "seq": n["seq"] + 1 if n else 1}
+        need(n is not None, "no such note")
+        new = deepcopy(n)
+        if op == "confirm":
+            role(policy, actor, "owner")
+            need(a["commit"] == note_id(n), "the text has changed; read it again")
+            new["confirmed_by"] = actor
+        elif op == "settle":
+            need(owner or "coordinator" in who["roles"], "only a coordinator or the owner can settle a note")
+            need(owner or not n["confirmed_by"], "the owner confirmed this one, so only the owner can end it")
+            need(a.get("answer"), "say how it was settled")
+            new["settled"] = {"by": actor, "answer": str(a["answer"])[:2000]}
+        else:
+            raise Refused(f"unknown operation {op}")
         new["seq"] += 1
         return new
     except (KeyError, TypeError, ValueError) as e:

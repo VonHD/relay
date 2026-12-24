@@ -14,6 +14,16 @@ A small gate for work done by AI agents from different providers. It decides wha
 
 It does not make tests unforgeable: hostile code under test can fake a report. That is why review is required as well.
 
+## Shared state
+
+No assistant's own memory is the record. After every event the gate rewrites `STATE.md` on the branch `relay-ledger`: what waits on the owner, who holds which task, open questions, decisions, verified results and recent events. Any assistant that can read a file on GitHub can pick up from there. `python3 -m relay --remote URL --actor NAME catchup` adds what that account missed.
+
+- Changing the assistant you talk to moves no task. Only claim, resume and an authorized takeover do.
+- A worker that hits its usage limit suspends its task and still holds it.
+- A decision written by an agent stays "not confirmed" until the owner confirms those exact words.
+
+This repository is public and its history is permanent, so the policy accepts only notes named `demo-…`, which must hold synthetic text.
+
 ## Parts
 
 | File | Role |
@@ -21,6 +31,7 @@ It does not make tests unforgeable: hostile code under test can fake a report. T
 | `relay/rules.py` | Every rule, as one function with no input or output |
 | `relay/gate.py` | Ledger, checks and merging, using only git |
 | `relay/github.py` | Requests and answers as issue comments |
+| `relay/state.py` | The shared state page and the catch-up summary |
 | `relay/launch.py` | Carries a task between workers until it is merged or needs a person |
 | `relay/policy.json` | Who may do what. Read from `main`, and never changeable by a task |
 | `docs/worker-contract.md` | How to connect a provider |

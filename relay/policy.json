@@ -4,6 +4,7 @@
     "VonHD via claude": {"roles": ["coordinator", "author"], "provider": "anthropic"},
     "chatgpt-codex-connector[bot]": {"roles": ["reviewer"], "provider": "openai"}
   },
+  "note_prefix": "demo-",
   "agent_paths": ["demo/"],
   "owner_paths": ["demo/owner_only/"],
   "protected_tests": ["demo/tests/"],

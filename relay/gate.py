@@ -15,13 +15,17 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import rules
+from . import rules, state
 from .rules import Refused, need
 
 LEDGER = "refs/heads/relay-ledger"
 MAIN = "refs/heads/main"
 IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost"}
 ACCEPTANCE = "relay_acceptance/test_acceptance.py"
+
+
+NOTE_OPS = ("note", "confirm", "settle")
+TASK_OPS = ("open", "claim", "resume", "suspend", "submit", "review", "approve", "takeover", "cancel")
 
 
 class Conflict(Exception):
@@ -68,8 +72,8 @@ class Gate:
         policy["actors"][self.me] = {"roles": ["gate"], "provider": "relay"}
         return policy
 
-    def read(self, task, tip):
-        text = self.git("show", f"{tip}:tasks/{task}.json", check=False) if tip else ""
+    def read(self, name, tip, folder="tasks"):
+        text = self.git("show", f"{tip}:{folder}/{name}.json", check=False) if tip else ""
         return json.loads(text) if text else None
 
     def task(self, task):
@@ -78,27 +82,40 @@ class Gate:
         need(t is not None, "no such task")
         return t
 
-    def tasks(self):
-        tip = self.fetch(LEDGER)
-        names = self.git("ls-tree", "--name-only", tip, "tasks/").splitlines() if tip else []
-        return {Path(n).stem: self.read(Path(n).stem, tip) for n in names}
+    def all(self, folder, tip):
+        names = self.git("ls-tree", "--name-only", tip, f"{folder}/").splitlines() if tip else []
+        return {Path(n).stem: self.read(Path(n).stem, tip, folder) for n in names}
 
-    def record(self, task, actor, op, args):
+    def tasks(self):
+        return self.all("tasks", self.fetch(LEDGER))
+
+    def notes(self):
+        return self.all("notes", self.fetch(LEDGER))
+
+    def record(self, name, actor, op, args):
         """Apply one event and store the result, retrying if another event got in first."""
-        need(rules.TASK_ID.fullmatch(task), "bad task name")
+        need(rules.TASK_ID.fullmatch(name), "bad task name" if op not in NOTE_OPS else "bad note name")
+        folder, apply = ("notes", rules.apply_note) if op in NOTE_OPS else ("tasks", rules.apply)
         for wait in range(12):
             policy, tip = self.policy(), self.fetch(LEDGER)
-            new = rules.apply(policy, self.read(task, tip), actor, op, args)
-            blob = self.git("hash-object", "-w", "--stdin", stdin=json.dumps(new, indent=1, sort_keys=True).encode())
+            need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
+            new = apply(policy, self.read(name, tip, folder), actor, op, args)
+            # The id matters: two identical events in the same second would otherwise be the same
+            # commit, and git would tell both writers that their push succeeded.
+            event = {"id": uuid.uuid4().hex, "folder": folder, "name": name, "actor": actor, "op": op, "state": new.get("state"),
+                     "attempt": new.get("attempt"), "commit": new.get("commit"), "why": args.get("why")}
+            tables = {f: self.all(f, tip) for f in ("tasks", "notes")}
+            tables[folder][name] = new
+            events = self.history(tip) + [{"at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), **event}]
+            files = {f"{folder}/{name}.json": json.dumps(new, indent=1, sort_keys=True), "STATE.md": state.render(tables["tasks"], tables["notes"], events)}
             with tempfile.TemporaryDirectory() as d:
                 index = {"GIT_INDEX_FILE": f"{d}/index"}
                 self.git("read-tree", *([tip] if tip else ["--empty"]), env=index)
-                self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},tasks/{task}.json", env=index)
+                for path, text in files.items():
+                    blob = self.git("hash-object", "-w", "--stdin", stdin=text.encode())
+                    self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=index)
                 tree = self.git("write-tree", env=index)
-            # The id matters: two identical events in the same second would otherwise be the same
-            # commit, and git would tell both writers that their push succeeded.
-            event = json.dumps({"id": uuid.uuid4().hex, "task": task, "actor": actor, "op": op, "state": new["state"], "attempt": new["attempt"], "commit": new["commit"], "why": args.get("why")})
-            commit = self.git("commit-tree", tree, *(["-p", tip] if tip else []), stdin=f"{task}: {op} by {actor}\n\n{event}\n".encode())
+            commit = self.git("commit-tree", tree, *(["-p", tip] if tip else []), stdin=f"{name}: {op} by {actor}\n\n{json.dumps(event)}\n".encode())
             try:
                 self.push(commit, LEDGER, tip)
                 return new
@@ -106,17 +123,23 @@ class Gate:
                 time.sleep(0.05 * (wait + 1))
         raise RuntimeError("the ledger is too busy")
 
-    def history(self):
-        if not self.fetch(LEDGER):
+    def history(self, tip=None):
+        tip = tip or self.fetch(LEDGER)
+        if not tip:
             return []
-        out = self.git("log", "--reverse", "--format=%aI%x00%b%x01", "refs/relay/seen/relay-ledger")
+        out = self.git("log", "--reverse", "--format=%aI%x00%b%x01", tip)
         rows = (r.strip().split("\0") for r in out.split("\x01") if r.strip())
         return [{"at": at, **json.loads(body)} for at, body in rows]
+
+    def catchup(self, actor):
+        """What happened since this account last did anything here, then the current state."""
+        tip = self.fetch(LEDGER)
+        return state.catchup(actor, self.all("tasks", tip), self.all("notes", tip), self.history(tip) if tip else [])
 
     # -- operations people and workers use --------------------------------------------------------
     def do(self, actor, op, task, **args):
         """An outside request. Events only the gate may record are refused here, whoever asks."""
-        need(op in ("open", "claim", "resume", "submit", "review", "approve", "takeover", "cancel"), f"unknown request {op}")
+        need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):
             args["run"] = uuid.uuid4().hex

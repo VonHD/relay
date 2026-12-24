@@ -16,6 +16,7 @@ STATUSES = ("completed", "interrupted", "quota", "auth", "timeout", "failed")
 
 class Stop(Exception):
     """The task needs a person, or time. Its claim stays where it is."""
+    until = None
 
 
 def git(d, *a):
@@ -37,7 +38,9 @@ def start(adapter, assignment, top, workdir, timeout):
     except (OSError, ValueError, KeyError, TypeError):
         r, status = {}, "failed"
     if status != "completed":
-        raise Stop(f"{assignment['role']} stopped: {status}" + (f", retry after {r['resets_at']}" if r.get("resets_at") else ""))
+        stop = Stop(f"{assignment['role']} stopped: {status}" + (f", retry after {r['resets_at']}" if r.get("resets_at") else ""))
+        stop.until = r.get("resets_at")
+        raise stop
     return r
 
 
@@ -83,7 +86,11 @@ def run(gate, task, author_as, review_as, adapters, resume=False, timeout=3600):
                     raise Stop(f"already held by {t['author']}; resume it only if that run has ended")
                 a = gate.do(author_as, "resume", task)
             if t["state"] in ("open", "working", "failed"):
-                author(gate, author_as, adapters[author_as], a, timeout)
+                try:
+                    author(gate, author_as, adapters[author_as], a, timeout)
+                except Stop as e:       # say so in the ledger, so that whoever looks next knows
+                    gate.do(author_as, "suspend", task, run=a["run"], why=str(e), until=e.until)
+                    raise
             elif t["state"] == "checked":
                 reviewer(gate, review_as, adapters[review_as], task, timeout)
             else:

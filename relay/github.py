@@ -4,6 +4,7 @@ GitHub authenticates the commenter, so identity comes from the event and never f
 `login` for a person or bot, `login via app` when a GitHub App acted for that login.
 
     /relay approve TASK 1a2b3c4          a person, from a phone
+    /relay confirm NOTE 1a2b3c4          the same, for the exact words of a decision
     /relay claim TASK                    a launcher
     /relay review TASK
     {"commit": "...", "verdict": "accept", "findings": []}
@@ -16,8 +17,8 @@ import time
 import urllib.error
 import urllib.request
 
-from .gate import Gate
-from .rules import Refused, need
+from .gate import NOTE_OPS, Gate
+from .rules import Refused, need, note_id
 
 COMMAND = re.compile(r"/relay ([a-z-]+) ([A-Za-z0-9-]+)(?: ([0-9a-f]{7,40}))?")
 MARK = "<!-- relay-reply:{} -->"
@@ -51,6 +52,13 @@ def handle(gate, comment):
         if request is None:
             return None
         op, task, args, commit = request
+        if op in NOTE_OPS:
+            if commit:
+                current = gate.notes().get(task)
+                need(current and note_id(current).startswith(commit), "the text has changed; read it again")
+                args["commit"] = note_id(current)
+            gate.do(identity(comment), op, task, **args)
+            return {"ok": True, "result": {}, "state": "recorded", "commit": None, "evidence": None}
         if op == "advance":
             need(identity(comment) in gate.policy()["actors"], "unknown account")
             out = {}
