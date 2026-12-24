@@ -3,4 +3,4 @@
 
 def initials(name):
     """The first letter of each word, joined: 'ada lovelace' gives 'AL'."""
-    return "".join(word[0] for word in name.split(" "))
+    return "".join(word[0].upper() for word in name.split())
