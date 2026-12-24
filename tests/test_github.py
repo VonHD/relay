@@ -82,3 +82,10 @@ def test_launcher_works_through_comments_only(lab, tmp_path):  # noqa: F811
         adapters[name] = [sys.executable, str(tmp_path / f"{name}.py")]
     t, why = launch.run(Two(lab.origin, tmp_path / "remote.git", None), "T", "claude", "codex", adapters)
     assert (t["state"], why) == ("merged", "done")
+
+
+def test_the_real_policy_gives_no_agent_the_owner_role():
+    from test_gate import ROOT
+    actors = json.loads((ROOT / "relay/policy.json").read_text())["actors"]
+    assert [a for a, who in actors.items() if "owner" in who["roles"]] == ["VonHD"]
+    assert all(who["provider"] != "human" for a, who in actors.items() if " via " in a or a.endswith("[bot]"))

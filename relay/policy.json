@@ -1,7 +1,8 @@
 {
   "actors": {
     "VonHD": {"roles": ["owner", "coordinator"], "provider": "human"},
-    "VonHD via claude": {"roles": ["coordinator", "author"], "provider": "anthropic"},
+    "VonHD via claude": {"roles": ["coordinator", "author", "reviewer"], "provider": "anthropic"},
+    "VonHD via chatgpt-codex-connector": {"roles": ["coordinator", "author", "reviewer"], "provider": "openai"},
     "chatgpt-codex-connector[bot]": {"roles": ["reviewer"], "provider": "openai"}
   },
   "note_prefix": "demo-",

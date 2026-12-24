@@ -25,9 +25,17 @@ jobs:
           sudo install -d -m 700 /root/relay
           printf '%s\n' "$RELAY_DEPLOY_KEY" | sudo tee /root/relay/key >/dev/null
           sudo chmod 600 /root/relay/key
+          sudo ssh-keygen -y -P '' -f /root/relay/key >/dev/null || { echo "::error::RELAY_DEPLOY_KEY is damaged or has a passphrase. Make a new key without one (docs/setup.md)."; exit 1; }
           curl -fsS https://api.github.com/meta | python3 -c 'import json,sys; [print("github.com", k) for k in json.load(sys.stdin)["ssh_keys"]]' | sudo tee /root/relay/known_hosts >/dev/null
           sudo cp "$GITHUB_EVENT_PATH" /root/relay/event.json
           cd "$RUNNER_TEMP/gate"
           sudo env GITHUB_TOKEN="$GITHUB_TOKEN" RELAY_DIR=/root/relay/ledger.git RELAY_REMOTE="git@github.com:$GITHUB_REPOSITORY.git" \
             GIT_SSH_COMMAND="ssh -i /root/relay/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/root/relay/known_hosts" \
             python3 -m relay.github /root/relay/event.json
+      - name: Say so if the gate failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="The gate stopped with an error, so read STATE.md before assuming anything was recorded. Running the job again is safe. [Log]($RUN)" --silent
