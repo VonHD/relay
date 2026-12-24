@@ -33,7 +33,7 @@
  },
  "revision": 0,
  "run": "d9cb8dd115234289bff60d17b584fa00",
- "seq": 8,
+ "seq": 9,
  "spec": "Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.",
- "state": "reviewed"
+ "state": "merging"
 }
