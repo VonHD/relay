@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 from .gate import NOTE_OPS, Gate
-from .rules import Refused, need, note_id
+from .rules import Refused, Repeated, need, note_id
 
 COMMAND = re.compile(r"/relay ([a-z-]+) ([A-Za-z0-9-]+)(?: ([0-9a-f]{7,40}))?")
 MARK = "<!-- relay-reply:{} -->"
@@ -52,12 +52,13 @@ def handle(gate, comment):
         if request is None:
             return None
         op, task, args, commit = request
+        args.pop("request", None)       # the delivery's id comes from GitHub, never from the text
         if op in NOTE_OPS:
             if commit:
                 current = gate.notes().get(task)
                 need(current and note_id(current).startswith(commit), "the text has changed; read it again")
                 args["commit"] = note_id(current)
-            gate.do(identity(comment), op, task, **args)
+            gate.do(identity(comment), op, task, request=str(comment["id"]), **args)
             return {"ok": True, "result": {}, "state": "recorded", "commit": None, "evidence": None}
         if op == "advance":
             need(identity(comment) in gate.policy()["actors"], "unknown account")
@@ -67,7 +68,10 @@ def handle(gate, comment):
                 current = gate.task(task)["commit"] or ""
                 need(current.startswith(commit), "that is not the commit this task is waiting on")
                 args["commit"] = current
-            out = gate.do(identity(comment), op, task, **args)
+            try:
+                out = gate.do(identity(comment), op, task, request=str(comment["id"]), **args)
+            except Repeated:        # delivered again: finish and answer, but do not do it again
+                out = gate.repeated(identity(comment), op, task, str(comment["id"]))
         state = gate.advance(task)
         return {"ok": True, "result": out if op in ("claim", "resume") else {}, "state": state["state"], "commit": state["commit"], "evidence": state["evidence"]}
     except Refused as e:

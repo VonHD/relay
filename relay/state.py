@@ -35,11 +35,15 @@ def task_line(name, t):
     out = f"**{name}**: {t['state']}"
     if t["author"]:
         out += f", attempt {t['attempt']} held by {line(t['author'])}"
+    if t["revision"]:
+        out += f", scope revised {t['revision']} time(s)"
+    if t["needs_owner"]:
+        out += ", merges only with the owner's approval"
     if t["corrections"]:
         out += f", {t['corrections']} of {t['max_corrections']} corrections used"
     if t["paused"]:
         out += f". Paused: {line(t['paused']['why'])}" + (f", until {line(t['paused']['until'])}" if t["paused"]["until"] else "")
-    return out + (". Production" if t["production"] else "")
+    return out + (". Production" if t["production"] else "") + f". Asked: {line(t['spec'])}"
 
 
 def note_line(name, n):

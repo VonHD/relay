@@ -70,7 +70,7 @@ def reviewer(gate, actor, adapter, task, timeout):
         r = start(adapter, a, Path(t), d, timeout)
     if r.get("verdict") not in ("accept", "reject"):
         raise Stop("reviewer gave no verdict")
-    gate.do(actor, "review", task, commit=r.get("commit"), verdict=r["verdict"], findings=r.get("findings") or [])
+    gate.do(actor, "review", task, commit=r.get("commit"), revision=a["revision"], verdict=r["verdict"], findings=r.get("findings") or [])
 
 
 def run(gate, task, author_as, review_as, adapters, resume=False, timeout=3600):

@@ -18,6 +18,10 @@ class Refused(Exception):
     pass
 
 
+class Repeated(Refused):
+    """This very request was already handled. Whoever delivers it again must not cause it again."""
+
+
 def need(ok, why):
     if not ok:
         raise Refused(why)
@@ -41,23 +45,32 @@ def role(policy, actor, *roles):
     return who
 
 
-def open_task(policy, t, actor, a):
-    role(policy, actor, "coordinator", "owner")
-    need(t is None, "a task with this name already exists")
-    paths = a["paths"]
+def scope(policy, paths, acceptance):
+    """What a task may cover, whoever asks. Returns the number of acceptance tests."""
     need(paths and all(isinstance(p, str) and p and not p.startswith("/") and ".." not in p.split("/") for p in paths), "paths must be relative")
     need(all(under(p, policy["agent_paths"]) for p in paths), f"agents may only change {policy['agent_paths']}")
     need(not any(under(p, ALWAYS_PROTECTED) for p in paths), f"{ALWAYS_PROTECTED} can never be changed by a task")
-    limit = int(a.get("max_corrections", policy["max_corrections"]))
-    need(0 <= limit <= policy["max_corrections"], f"at most {policy['max_corrections']} corrections")
     try:
-        tests = count_tests(a["acceptance"])
+        tests = count_tests(acceptance)
     except SyntaxError as e:
         raise Refused(f"acceptance tests do not parse: {e}")
     need(tests, "acceptance needs at least one test")
-    owner = bool(a.get("needs_owner")) or any(under(p, policy["owner_paths"]) or under(o, [p]) for p in paths for o in policy["owner_paths"])
+    return tests
+
+
+def touches_owner_paths(policy, paths):
+    return any(under(p, policy["owner_paths"]) or under(o, [p]) for p in paths for o in policy["owner_paths"])
+
+
+def open_task(policy, t, actor, a):
+    role(policy, actor, "coordinator", "owner")
+    need(t is None, "a task with this name already exists")
+    paths, tests = a["paths"], scope(policy, a["paths"], a["acceptance"])
+    limit = int(a.get("max_corrections", policy["max_corrections"]))
+    need(0 <= limit <= policy["max_corrections"], f"at most {policy['max_corrections']} corrections")
+    owner = bool(a.get("needs_owner")) or touches_owner_paths(policy, paths)
     return {"state": "open", "spec": a["spec"], "acceptance": a["acceptance"], "min_tests": tests, "paths": paths, "max_corrections": limit,
-            "needs_owner": owner, "production": bool(a.get("production")), "attempt": 0, "corrections": 0,
+            "needs_owner": owner, "production": bool(a.get("production")), "attempt": 0, "corrections": 0, "revision": 0,
             "author": None, "run": None, "paused": None, "commit": None, "evidence": None, "review": None, "approved": None, "merged": None}
 
 
@@ -79,6 +92,20 @@ def suspend(policy, t, actor, a):
     need(actor == t["author"] and a["run"] == t["run"], "only the current run can suspend this task")
     need(t["state"] in ("working", "failed"), f"nothing to suspend while {t['state']}")
     t["paused"] = {"why": str(a["why"])[:200], "until": a.get("until")}
+
+
+def revise(policy, t, actor, a):
+    """Change what is asked, keeping the task and its holder. Work done to the old scope can no longer be
+    submitted, reviewed or approved: the holder must resume, which is how it receives the new scope."""
+    who = role(policy, actor, "owner", *([] if t["production"] else ["coordinator"]))
+    need(t["state"] not in ("escalated", "merging", *FINISHED), f"task is {t['state']}")
+    need(a.get("why"), "say why")
+    need(any(k in a for k in ("spec", "paths", "acceptance")), "give a new spec, paths or acceptance")
+    new = {k: a.get(k, t[k]) for k in ("spec", "paths", "acceptance")}
+    tests = scope(policy, new["paths"], new["acceptance"])
+    need("owner" in who["roles"] or all(under(p, t["paths"]) for p in new["paths"]), "only the owner can let a task change more files")
+    t.update(new, min_tests=tests, needs_owner=t["needs_owner"] or touches_owner_paths(policy, new["paths"]), revision=t["revision"] + 1,
+             state="open" if t["state"] == "open" else "working", run=None, commit=None, evidence=None, review=None, approved=None)
 
 
 def submit(policy, t, actor, a):
@@ -112,6 +139,7 @@ def review(policy, t, actor, a):
     if policy.get("cross_provider_review", True):
         need(who["provider"] != policy["actors"][t["author"]]["provider"], "the reviewer must be from a different provider")
     need(a["commit"] == t["commit"], "review is for a different commit")
+    need(a.get("revision", 0) == t["revision"], "review is for an earlier scope of this task; read it again and name its revision")
     need(a["verdict"] in ("accept", "reject"), "verdict is accept or reject")
     result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
     t["review"] = result
@@ -165,7 +193,7 @@ def cancel(policy, t, actor, a):
     t["state"] = "cancelled"
 
 
-OPS = {f.__name__: f for f in (claim, resume, suspend, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
+OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
 
 
 def apply(policy, task, actor, op, args):

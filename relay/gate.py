@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import rules, state
-from .rules import Refused, need
+from .rules import Refused, Repeated, need
 
 LEDGER = "refs/heads/relay-ledger"
 MAIN = "refs/heads/main"
@@ -25,7 +25,7 @@ ACCEPTANCE = "relay_acceptance/test_acceptance.py"
 
 
 NOTE_OPS = ("note", "confirm", "settle")
-TASK_OPS = ("open", "claim", "resume", "suspend", "submit", "review", "approve", "takeover", "cancel")
+TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel")
 
 
 class Conflict(Exception):
@@ -92,21 +92,24 @@ class Gate:
     def notes(self):
         return self.all("notes", self.fetch(LEDGER))
 
-    def record(self, name, actor, op, args):
+    def record(self, name, actor, op, args, request=None):
         """Apply one event and store the result, retrying if another event got in first."""
         need(rules.TASK_ID.fullmatch(name), "bad task name" if op not in NOTE_OPS else "bad note name")
         folder, apply = ("notes", rules.apply_note) if op in NOTE_OPS else ("tasks", rules.apply)
         for wait in range(12):
             policy, tip = self.policy(), self.fetch(LEDGER)
+            events = self.history(tip) if tip else []
+            if request and any(e.get("request") == request for e in events):
+                raise Repeated("this request was already handled")
             need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             new = apply(policy, self.read(name, tip, folder), actor, op, args)
             # The id matters: two identical events in the same second would otherwise be the same
             # commit, and git would tell both writers that their push succeeded.
             event = {"id": uuid.uuid4().hex, "folder": folder, "name": name, "actor": actor, "op": op, "state": new.get("state"),
-                     "attempt": new.get("attempt"), "commit": new.get("commit"), "why": args.get("why")}
+                     "attempt": new.get("attempt"), "commit": new.get("commit"), "why": args.get("why"), "request": request}
             tables = {f: self.all(f, tip) for f in ("tasks", "notes")}
             tables[folder][name] = new
-            events = self.history(tip) + [{"at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), **event}]
+            events += [{"at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), **event}]
             files = {f"{folder}/{name}.json": json.dumps(new, indent=1, sort_keys=True), "STATE.md": state.render(tables["tasks"], tables["notes"], events)}
             with tempfile.TemporaryDirectory() as d:
                 index = {"GIT_INDEX_FILE": f"{d}/index"}
@@ -137,25 +140,33 @@ class Gate:
         return state.catchup(actor, self.all("tasks", tip), self.all("notes", tip), self.history(tip) if tip else [])
 
     # -- operations people and workers use --------------------------------------------------------
-    def do(self, actor, op, task, **args):
-        """An outside request. Events only the gate may record are refused here, whoever asks."""
+    def do(self, actor, op, task, request=None, **args):
+        """An outside request. Events only the gate may record are refused here, whoever asks.
+        `request` is the transport's own id for this delivery: the same id never acts twice."""
         need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):
             args["run"] = uuid.uuid4().hex
         if op == "submit" and "commit" not in args:
             args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
-        new = self.record(task, actor, op, args)
+        new = self.record(task, actor, op, args, request)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
+    def repeated(self, actor, op, task, request):
+        """The answer to a request handled before, for a caller that never received it."""
+        last = [e for e in self.history() if e["name"] == task and e["folder"] == "tasks"][-1:]
+        t = self.task(task)
+        # Only while nothing has happened since: after that, the old run may no longer be the current one.
+        return self.assignment(task, t) if op in ("claim", "resume") and t["author"] == actor and last and last[0].get("request") == request else {}
+
     def assignment(self, task, t):
-        return {"task": task, "role": "author", "attempt": t["attempt"], "run": t["run"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN),
+        return {"task": task, "role": "author", "attempt": t["attempt"], "revision": t["revision"], "run": t["run"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN),
                 "spec": t["spec"], "paths": t["paths"], "previous": t["evidence"], "corrections_left": t["max_corrections"] - t["corrections"]}
 
     def review_assignment(self, task):
         t = self.task(task)
         need(t["state"] == "checked", f"nothing to review while {t['state']}")
-        return {"task": task, "role": "reviewer", "attempt": t["attempt"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN), "commit": t["commit"], "spec": t["spec"], "paths": t["paths"], "evidence": t["evidence"]}
+        return {"task": task, "role": "reviewer", "attempt": t["attempt"], "revision": t["revision"], "branch": rules.branch(task, t["attempt"]), "base": self.fetch(MAIN), "commit": t["commit"], "spec": t["spec"], "paths": t["paths"], "evidence": t["evidence"]}
 
     # -- what the gate does itself ----------------------------------------------------------------
     def advance(self, task):

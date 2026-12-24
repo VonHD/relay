@@ -11,8 +11,11 @@ from relay import github, launch
 from relay.rules import Refused
 
 
-def comment(login, body, app=None, n=1):
-    return {"id": n, "user": {"login": login}, "body": body, "performed_via_github_app": {"slug": app} if app else None}
+IDS = itertools.count(1000)          # GitHub never gives two comments the same id
+
+
+def comment(login, body, app=None, n=None):
+    return {"id": n or next(IDS), "user": {"login": login}, "body": body, "performed_via_github_app": {"slug": app} if app else None}
 
 
 def test_parse():
