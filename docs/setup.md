@@ -4,9 +4,13 @@ About ten minutes, in this order. Until all three steps are done, the gate enfor
 
 ## 1. Make a key that only the gate will use
 
-In a terminal on your computer (PowerShell works), run this and press Enter at each question:
+In a terminal on your computer (PowerShell works), run this and press Enter at each question. Leave the passphrase empty, because the gate has nobody to type it:
 
     ssh-keygen -t ed25519 -f relay_key
+
+Then check it. This must print one line starting `ssh-ed25519` without asking for a passphrase:
+
+    ssh-keygen -y -f relay_key
 
 It makes two files: `relay_key` (secret) and `relay_key.pub` (public).
 
@@ -16,7 +20,7 @@ In the repository, open **Settings > Deploy keys > Add deploy key**. Paste the c
 
 1. Open **Settings > Environments > New environment** and name it `relay-gate`.
 2. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Do this before the next step. Without it, a workflow on any branch could use the key.
-3. Under **Environment secrets**, add `RELAY_DEPLOY_KEY` and paste the whole contents of `relay_key`.
+3. Under **Environment secrets**, add `RELAY_DEPLOY_KEY` and paste the whole contents of `relay_key`, including the first and last lines. Both halves must come from the same run of the command.
 4. Delete both files from your computer. Never paste the secret one into a chat.
 
 ## 3. Lock the branches
