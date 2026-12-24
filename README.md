@@ -19,6 +19,8 @@ It does not make tests unforgeable: hostile code under test can fake a report. T
 No assistant's own memory is the record. After every event the gate rewrites `STATE.md` on the branch `relay-ledger`: what waits on the owner, who holds which task, open questions, decisions, verified results and recent events. Any assistant that can read a file on GitHub can pick up from there. `python3 -m relay --remote URL --actor NAME catchup` adds what that account missed.
 
 - Changing the assistant you talk to moves no task. Only claim, resume and an authorized takeover do.
+- Changing a task's scope keeps its name and holder, and voids earlier checks, reviews and approvals. Only the owner can let it touch more files.
+- The same request delivered twice acts once.
 - A worker that hits its usage limit suspends its task and still holds it.
 - A decision written by an agent stays "not confirmed" until the owner confirms those exact words.
 

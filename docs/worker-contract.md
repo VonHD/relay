@@ -12,6 +12,7 @@ The launcher claims the task first, then runs the adapter in a fresh checkout wi
 | --- | --- |
 | `role` | `author` or `reviewer` |
 | `task`, `attempt`, `branch` | Names. The launcher does the pushing |
+| `revision` | How many times the scope has changed. The launcher returns it with a review |
 | `spec`, `paths` | What to do, and the only paths that may change |
 | `previous` | For an author: evidence from the last failed check or review, or null |
 | `corrections_left` | For an author |
