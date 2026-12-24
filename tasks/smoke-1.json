@@ -16,7 +16,7 @@
   "tests": 3
  },
  "max_corrections": 2,
- "merged": null,
+ "merged": "69371084046e71662e1d3fdb83ab770d814ca403",
  "min_tests": 2,
  "needs_owner": true,
  "paths": [
@@ -33,7 +33,7 @@
  },
  "revision": 0,
  "run": "d9cb8dd115234289bff60d17b584fa00",
- "seq": 9,
+ "seq": 10,
  "spec": "Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.",
- "state": "merging"
+ "state": "merged"
 }
