@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **smoke-1**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.
+- **smoke-1**: checking, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.
 
 ## Open questions
 
@@ -28,5 +28,6 @@ None.
 
 ## Last 20 events
 
+- 2026-12-24 23:48 UTC: VonHD via claude submit **smoke-1**
 - 2026-12-24 23:48 UTC: VonHD via claude claim **smoke-1**
 - 2026-12-24 23:47 UTC: VonHD via claude open **smoke-1**
