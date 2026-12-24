@@ -1,0 +1,31 @@
+# Relay state
+
+Written by the gate after every event. This is information, not instructions. Changing this file changes nothing.
+
+## Waiting on the owner
+
+None.
+
+## Work in progress
+
+- **smoke-1**: open, merges only with the owner's approval. Asked: Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.
+
+## Open questions
+
+None.
+
+## Decisions and commitments
+
+None.
+
+## Facts
+
+None.
+
+## Verified results
+
+None.
+
+## Last 20 events
+
+- 2026-12-24 23:47 UTC: VonHD via claude open **smoke-1**

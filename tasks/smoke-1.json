@@ -1,0 +1,24 @@
+{
+ "acceptance": "from teamplan.names import initials\n\n\ndef test_two_words():\n    assert initials('ada lovelace') == 'AL'\n\n\ndef test_empty_and_spaces():\n    assert initials('') == ''\n    assert initials('  grace   hopper ') == 'GH'\n",
+ "approved": null,
+ "attempt": 0,
+ "author": null,
+ "commit": null,
+ "corrections": 0,
+ "evidence": null,
+ "max_corrections": 2,
+ "merged": null,
+ "min_tests": 2,
+ "needs_owner": true,
+ "paths": [
+  "demo/src/teamplan/names.py"
+ ],
+ "paused": null,
+ "production": false,
+ "review": null,
+ "revision": 0,
+ "run": null,
+ "seq": 1,
+ "spec": "Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.",
+ "state": "open"
+}
