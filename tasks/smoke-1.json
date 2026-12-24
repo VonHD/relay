@@ -3,17 +3,9 @@
  "approved": null,
  "attempt": 1,
  "author": "VonHD via claude",
- "commit": "8ddfddfb16a25a60525b992494a9f1de4c9ccf9a",
+ "commit": "69371084046e71662e1d3fdb83ab770d814ca403",
  "corrections": 1,
- "evidence": {
-  "commit": "8ddfddfb16a25a60525b992494a9f1de4c9ccf9a",
-  "ok": false,
-  "output": ".FF                                                                      [100%]\n=================================== FAILURES ===================================\n________________________________ test_two_words ________________________________\n\n    def test_two_words():\n>       assert initials('ada lovelace') == 'AL'\nE       AssertionError: assert 'al' == 'AL'\nE         \nE         - AL\nE         + al\n\nrelay_acceptance/test_acceptance.py:5: AssertionError\n____________________________ test_empty_and_spaces _____________________________\n\n    def test_empty_and_spaces():\n>       assert initials('') == ''\n               ^^^^^^^^^^^^\n\nrelay_acceptance/test_acceptance.py:9: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \ndemo/src/teamplan/names.py:6: in initials\n    return \"\".join(word[0] for word in name.split(\" \"))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\n.0 = <list_iterator object at 0x7f92c4847d90>\n\n>   return \"\".join(word[0] for word in name.split(\" \"))\n                   ^^^^^^^\nE   IndexError: string index out of range\n\ndemo/src/teamplan/names.py:6: IndexError\n=========================== short test summary info ============================\nFAILED relay_acceptance/test_acceptance.py::test_two_words - AssertionError: ...\nFAILED relay_acceptance/test_acceptance.py::test_empty_and_spaces - IndexErro...\n2 failed, 1 passed in 0.02s\n",
-  "problems": [
-   "checks failed"
-  ],
-  "tests": 3
- },
+ "evidence": null,
  "max_corrections": 2,
  "merged": null,
  "min_tests": 2,
@@ -26,7 +18,7 @@
  "review": null,
  "revision": 0,
  "run": "d9cb8dd115234289bff60d17b584fa00",
- "seq": 4,
+ "seq": 5,
  "spec": "Add initials(name) to the demo library: the upper-case first letter of each word, joined. initials('ada lovelace') is 'AL'; an empty string gives ''.",
- "state": "failed"
+ "state": "checking"
 }
