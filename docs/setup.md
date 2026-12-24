@@ -1,0 +1,36 @@
+# Switching the gate on
+
+About ten minutes, in this order. Until all three steps are done, the gate enforces nothing here.
+
+## 1. Make a key that only the gate will use
+
+In a terminal on your computer (PowerShell works), run this and press Enter at each question:
+
+    ssh-keygen -t ed25519 -f relay_key
+
+It makes two files: `relay_key` (secret) and `relay_key.pub` (public).
+
+In the repository, open **Settings > Deploy keys > Add deploy key**. Paste the contents of `relay_key.pub`, name it `relay-gate`, tick **Allow write access** and save.
+
+## 2. Give the key to the gate, and to nothing else
+
+1. Open **Settings > Environments > New environment** and name it `relay-gate`.
+2. Under **Deployment branches and tags**, choose **Selected branches and tags** and add only `main`. Do this before the next step. Without it, a workflow on any branch could use the key.
+3. Under **Environment secrets**, add `RELAY_DEPLOY_KEY` and paste the whole contents of `relay_key`.
+4. Delete both files from your computer. Never paste the secret one into a chat.
+
+## 3. Lock the branches
+
+1. Download [`ruleset.json`](ruleset.json).
+2. Open **Settings > Rules > Rulesets > New ruleset > Import a ruleset** and choose the file.
+3. Check that it is active, covers `main` and `relay-ledger`, and lists only **Deploy keys** as able to bypass it. Then create it.
+
+From then on, only the gate can change `main`. To change the gate itself, the owner turns the ruleset off for a moment, or adds a bypass for that change.
+
+## Approving from a phone
+
+Comment on the control issue, with the first seven characters of the commit:
+
+    /relay approve TASK 1a2b3c4
+
+GitHub marks comments that an app writes for you, so a Claude cloud thread cannot approve as you. A program on your own computer that uses your GitHub login directly is not marked. Do not give one to an agent.

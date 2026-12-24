@@ -29,9 +29,7 @@ The ledger is the branch `relay-ledger`: one file per task and one commit per ev
 
 ## Setup on GitHub
 
-1. Create an environment `relay-gate`, limited to the `main` branch, holding a write deploy key as `RELAY_DEPLOY_KEY`. The limit matters: without it, a workflow pushed to any branch could use the key.
-2. Add a ruleset for `main` and `relay-ledger` that blocks creation, updates, deletion and force pushes, with deploy keys as the only bypass.
-3. Agents must not have admin access, because an admin can remove the ruleset.
+[`docs/setup.md`](docs/setup.md) has the steps. Only a person with admin access can do them. An agent with admin access could undo them, so agents must not have it.
 
 ## Tests
 
