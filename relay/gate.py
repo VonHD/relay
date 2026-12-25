@@ -104,8 +104,9 @@ class Gate:
                 raise Repeated("this request was already handled")
             # Whoever can rerun a workflow can replay an old request with its author's authority. One that
             # failed or was refused is not in the ledger, so its age is what shows that it is out of date.
-            need(not written or all(datetime.fromisoformat(e["at"]) <= datetime.fromisoformat(written) for e in events if (e["folder"], e["name"]) == (folder, name)),
-                 f"{name} changed after this was written; read it again and send a new request")
+            # Times are whole seconds, so the transport's increasing ids settle the order within one.
+            need(not written or not any(datetime.fromisoformat(e["at"]) > datetime.fromisoformat(written) or int(e.get("request") or 0) > int(request)
+                                        for e in events if (e["folder"], e["name"]) == (folder, name)), f"{name} changed after this was written; read it again and send a new request")
             need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             new = apply(policy, self.read(name, tip, folder), actor, op, args)
             # The id matters: two identical events in the same second would otherwise be the same
@@ -148,7 +149,8 @@ class Gate:
     def do(self, actor, op, task, request=None, written=None, **args):
         """An outside request. Events only the gate may record are refused here, whoever asks.
         `request` is the transport's own id for this delivery: the same id never acts twice.
-        `written` is when it was sent: it does not count once the task has moved on."""
+        `written` is when it was sent: it does not count once the task has moved on. It needs a numeric `request`
+        that grows with every delivery."""
         need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):

@@ -2,7 +2,6 @@
 changes under a worker, lost answers and unreachable services."""
 import json
 import os
-import time
 
 import pytest
 from test_gate import GOOD, TASK, lab, sh  # noqa: F401
@@ -152,7 +151,6 @@ def test_an_approval_that_never_counted_cannot_be_replayed_after_the_scope_chang
     say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
     early = comment("human", f"/relay approve T {c[:7]}")
     assert "nothing to approve" in github.handle(lab.gate, early)["refused"]        # not reviewed yet: never recorded
-    time.sleep(1.1)
     say("human", "/relay revise T\n" + json.dumps(NARROW), "claude")
     a = say("human", "/relay resume T", "claude")["result"]
     say("human", "/relay submit T\n" + json.dumps({"run": a["run"], "commit": c}), "claude")
@@ -166,7 +164,6 @@ def test_a_failed_owner_reassignment_cannot_be_replayed_onto_a_later_holder(lab)
     set_accounts(lab)
     github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
     lost = comment("human", '/relay takeover T\n{"why": "stuck"}')                    # its run crashed before recording
-    time.sleep(1.1)
     a = github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["result"]
     assert "changed after this was written" in github.handle(lab.gate, lost).get("refused", "")
     assert lab.gate.task("T")["run"] == a["run"]
@@ -176,5 +173,4 @@ def test_a_request_whose_run_failed_still_works_if_nothing_changed(lab):  # noqa
     set_accounts(lab)
     github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
     lost = comment("human", "/relay claim T", "claude")
-    time.sleep(1.1)
     assert github.handle(lab.gate, lost)["state"] == "working"

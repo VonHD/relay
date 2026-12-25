@@ -60,7 +60,7 @@ def test_launcher_works_through_comments_only(lab, tmp_path):  # noqa: F811
     class Comments:
         def __init__(self, who, app=None):
             self.who, self.app = who, app
-        ids, all = itertools.count(1), []
+        ids, all = IDS, []
 
         def post(self, body):
             n = next(self.ids)
