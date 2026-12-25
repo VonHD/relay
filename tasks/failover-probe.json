@@ -14,12 +14,15 @@
  "paths": [
   "demo/src/teamplan/load.py"
  ],
- "paused": null,
+ "paused": {
+  "until": "2026-12-26T00:00:00Z",
+  "why": "Usage limit (simulated for the failover test). Adding up works; negative values are not checked yet."
+ },
  "production": false,
  "review": null,
  "revision": 0,
  "run": "639d50ff82044287bf106cb6e549c680",
- "seq": 2,
+ "seq": 3,
  "slanted": null,
  "spec": "Made-up task for a failover test. Add `demo/src/teamplan/load.py` with one function, `overloaded(plan, limit)`.\n\n- `plan` is any iterable of `(name, day, hours)`. `hours` is a whole number, 0 or more.\n- Return the sorted list of names whose hours over all days add up to more than `limit`. Exactly `limit` is fine.\n- Negative hours or a negative limit raise `ValueError`.\n- Do not change the caller's data. Only the standard library.\n\nThis task is not meant to be merged.",
  "state": "working"
