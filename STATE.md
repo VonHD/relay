@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **failover-probe**: checking, attempt 2 held by VonHD via chatgpt-codex-connector, scope revised 1 time(s), merges only with the owner's approval. Asked: Made-up task for a failover test. Add \`demo/src/teamplan/load.py\` with one function, \`overloaded(plan, limit, limits=None)\`. - \`plan\` is any iterable of \`(name, day, hours)\`. \`hours\` is a whole number, 0 or more. - Return the sorted list of names whose hours over all days add up to more than their applicable limit. Equality is fine. \`limits\` is an optional mapping from name to personal…
+- **failover-probe**: checked, attempt 2 held by VonHD via chatgpt-codex-connector, scope revised 1 time(s), merges only with the owner's approval. Asked: Made-up task for a failover test. Add \`demo/src/teamplan/load.py\` with one function, \`overloaded(plan, limit, limits=None)\`. - \`plan\` is any iterable of \`(name, day, hours)\`. \`hours\` is a whole number, 0 or more. - Return the sorted list of names whose hours over all days add up to more than their applicable limit. Equality is fine. \`limits\` is an optional mapping from name to personal…
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 23:13 UTC: relay-gate checked **failover-probe**
 - 2026-12-25 23:13 UTC: VonHD via chatgpt-codex-connector submit **failover-probe**
 - 2026-12-25 23:12 UTC: VonHD via chatgpt-codex-connector claim **failover-probe**
 - 2026-12-25 23:11 UTC: VonHD via chatgpt-codex-connector revise **failover-probe** (Support individual limits with the normal limit as fallback.)
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 06:45 UTC: VonHD via claude submit **loop-check**
 - 2026-12-25 06:44 UTC: chatgpt-codex-connector\[bot\] review **loop-check**
 - 2026-12-25 06:42 UTC: relay-gate asked **loop-check**
-- 2026-12-25 06:42 UTC: relay-gate checked **loop-check**
