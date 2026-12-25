@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **loop-check**: checked, attempt 1 held by VonHD via claude. Asked: Add \`tools/spans.py\` with one function, \`minutes(start, end)\`. Both arguments are ISO 8601 texts with a UTC offset, such as \`2026-12-25T01:15:00+00:00\`. It returns the whole minutes from start to end, rounded down, as an int. - The two offsets may differ. - If end is before start, raise ValueError. - Only the standard library. Change no other file.
+- **loop-check**: failed, attempt 1 held by VonHD via claude, 1 of 2 corrections used. Asked: Add \`tools/spans.py\` with one function, \`minutes(start, end)\`. Both arguments are ISO 8601 texts with a UTC offset, such as \`2026-12-25T01:15:00+00:00\`. It returns the whole minutes from start to end, rounded down, as an int. - The two offsets may differ. - If end is before start, raise ValueError. - Only the standard library. Change no other file.
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 06:44 UTC: chatgpt-codex-connector\[bot\] review **loop-check**
 - 2026-12-25 06:42 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:42 UTC: relay-gate checked **loop-check**
 - 2026-12-25 06:41 UTC: VonHD via claude submit **loop-check**
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 00:49 UTC: VonHD approve **welcome-doc**
 - 2026-12-25 00:41 UTC: VonHD via chatgpt-codex-connector review **welcome-doc**
 - 2026-12-25 00:04 UTC: relay-gate checked **welcome-doc**
-- 2026-12-25 00:04 UTC: VonHD via claude submit **welcome-doc**
