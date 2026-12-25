@@ -217,6 +217,15 @@ class Antigravity(Base, unittest.TestCase):
         self.pass_env = ["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"]
 
 
+    def test_refused_read_is_reported_with_its_path(self):
+        r = self.run_task("FAKE_READ:" + b64("/root/not-yours.txt") + ":", role="reviewer")
+        self.assertEqual(r["status"], "failed", r)
+        self.assertIn("/root/not-yours.txt", r["summary"])
+
+    def test_reviewer_can_read_the_change(self):
+        r = self.run_task("FAKE_READ:" + b64(str(self.repo / "src/a.txt")) + ":", role="reviewer")
+        self.assertEqual((r["status"], r["verdict"]), ("completed", "accept"), r)
+
     def test_reviewer_stays_read_only_when_the_owner_allows_all_writes(self):
         conf = self.home / ".gemini/antigravity-cli/settings.json"
         conf.write_text('{"modelProvider":"gemini","permissions":{"allow":["write_file(*)"]}}')

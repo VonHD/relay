@@ -4,6 +4,7 @@ The real CLIs talk to it. Markers in the task text decide what the "model" does:
   FAKE_WRITE:<base64 json {path, content}>:   the author writes that file
   FAKE_FIX:<same>:                            what the author writes instead once told of a failure
   FAKE_REVIEW_WRITE:<same>:                   the reviewer tries to write that file
+  FAKE_READ:<base64 path>:                    the agent reads that file first (Antigravity only)
   FAKE_SAY:<base64 text>:                     final message (the reviewer accepts if there is none)
   FAKE_QUOTA / FAKE_SLOW                      only when in the newest user message
 """
@@ -66,6 +67,9 @@ class Handler(BaseHTTPRequestHandler):
         if write:
             write = json.loads(write)
             write["path"] = re.search(r"Working directory: (.+?)\\n", history).group(1) + "/" + write["path"]
+        read = _marker("FAKE_READ", history)
+        if read:
+            write = {"read": read}
         done = any(k in json.dumps(turns) for k in ("function_call_output", "tool_result", "functionResponse"))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -126,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         self.event({"type": "message_stop"})
 
     def gemini(self, write, text):
-        part = ({"functionCall": {"name": "write_file", "args": {"Path": write["path"], "Content": write["content"], "Overwrite": True}}}
+        part = ({"functionCall": {"name": "read_file", "args": {"Path": write["read"]}}} if write and "read" in write else {"functionCall": {"name": "write_file", "args": {"Path": write["path"], "Content": write["content"], "Overwrite": True}}}
                 if write else {"text": text})
         self.event({"candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP", "index": 0}],
                     "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 5, "totalTokenCount": 10}}, name=False)
