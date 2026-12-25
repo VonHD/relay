@@ -1,17 +1,22 @@
 name: Relay gate
 on:
   issue_comment:
-    types: [created]
+    types: [created, edited]
 permissions: {}
 jobs:
   gate:
     # The comment is data. It is only ever read from the event file, never placed in a command.
-    if: startsWith(github.event.comment.body, '/relay ') && !github.event.issue.pull_request
+    # On a pull request it acts on review requests, and on an automatic reviewer updating its own summary.
+    if: >-
+      (!github.event.issue.pull_request && github.event.action == 'created' && startsWith(github.event.comment.body, '/relay '))
+      || (github.event.issue.pull_request && github.event.sender.login == 'chatgpt-codex-connector[bot]' && github.event.action == 'edited')
+      || (github.event.issue.pull_request && github.event.sender.type != 'Bot' && contains(github.event.comment.body, '@codex'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: relay-gate          # holds the deploy key; must be limited to the main branch
     permissions:
       issues: write
+      pull-requests: write
     steps:
       - name: Run the gate
         env:

@@ -1,6 +1,6 @@
 # Switching the gate on
 
-About ten minutes, in this order. Until all three steps are done, the gate enforces nothing here.
+For a new repository. It is already done for this one. It takes about ten minutes, in this order, and the gate enforces nothing until all three steps are done.
 
 ## 1. Make a key that only the gate will use
 
@@ -29,7 +29,7 @@ In the repository, open **Settings > Deploy keys > Add deploy key**. Paste the c
 2. Open **Settings > Rules > Rulesets > New ruleset > Import a ruleset** and choose the file.
 3. Check that it is active, covers `main` and `relay-ledger`, and lists only **Deploy keys** as able to bypass it. Then create it. If GitHub refuses the file or drops **Deploy keys** from the bypass list, stop there and say so; without that bypass the gate itself would be locked out.
 
-From then on, only the gate can change `main`. To change the gate itself, the owner turns the ruleset off for a moment, or adds a bypass for that change.
+From then on, only the gate can change `main`. To change the gate itself, the owner sets the ruleset to **Disabled**, merges the pull request, and sets it back to **Active**.
 
 ## Approving from a phone
 
