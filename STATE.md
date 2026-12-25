@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 06:42 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:42 UTC: relay-gate checked **loop-check**
 - 2026-12-25 06:41 UTC: VonHD via claude submit **loop-check**
 - 2026-12-25 06:41 UTC: VonHD via claude claim **loop-check**
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 00:41 UTC: VonHD via chatgpt-codex-connector review **welcome-doc**
 - 2026-12-25 00:04 UTC: relay-gate checked **welcome-doc**
 - 2026-12-25 00:04 UTC: VonHD via claude submit **welcome-doc**
-- 2026-12-25 00:03 UTC: VonHD via claude resume **welcome-doc**

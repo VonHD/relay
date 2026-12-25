@@ -1,7 +1,11 @@
 {
  "acceptance": "import runpy\n\n\ndef test_minutes():\n    minutes = runpy.run_path(\"tools/spans.py\")[\"minutes\"]\n    assert minutes(\"2026-12-25T01:00:00+00:00\", \"2026-12-25T02:05:59+00:00\") == 65\n",
  "approved": null,
- "asked": null,
+ "asked": {
+  "at": "2026-12-25T06:42:16Z",
+  "commit": "7942fc63b6ca1895b65e81310789ffd81b7449dc",
+  "id": 8058714449
+ },
  "attempt": 1,
  "author": "VonHD via claude",
  "commit": "7942fc63b6ca1895b65e81310789ffd81b7449dc",
@@ -25,7 +29,7 @@
  "review": null,
  "revision": 0,
  "run": "b03577eddb004caba039a6d6836f16f8",
- "seq": 4,
+ "seq": 5,
  "slanted": null,
  "spec": "Add `tools/spans.py` with one function, `minutes(start, end)`. Both arguments are ISO 8601 texts with a UTC offset, such as `2026-12-25T01:15:00+00:00`. It returns the whole minutes from start to end, rounded down, as an int.\n\n- The two offsets may differ.\n- If end is before start, raise ValueError.\n- Only the standard library. Change no other file.",
  "state": "checked"
