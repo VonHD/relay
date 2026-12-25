@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **rota**: failed, attempt 1 held by VonHD via claude, merges only with the owner's approval, 1 of 2 corrections used. Asked: Add \`demo/src/teamplan/rota.py\`, using only the Python standard library, with three functions. Days are whole numbers counted from 0. \*\*plan(tasks, people)\*\* decides who does what, and when. - A task is a dict: \`name\`, \`days\` (a whole number, 1 or more), \`skill\`, and optionally \`after\` (a list of task names) and \`due\` (a day number, 0 or more, or None). - A person is a dict: \`name…
+None.
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 01:06 UTC: VonHD via claude cancel **rota** (Test finished. This version has planted mistakes and must not be merged.)
 - 2026-12-25 01:04 UTC: VonHD via chatgpt-codex-connector review **rota**
 - 2026-12-25 00:56 UTC: relay-gate checked **rota**
 - 2026-12-25 00:56 UTC: VonHD via claude submit **rota**
@@ -48,4 +49,3 @@ None.
 - 2026-12-24 23:59 UTC: VonHD approve **smoke-1**
 - 2026-12-24 23:57 UTC: VonHD via chatgpt-codex-connector open **welcome-doc**
 - 2026-12-24 23:56 UTC: VonHD via chatgpt-codex-connector review **smoke-1**
-- 2026-12-24 23:49 UTC: relay-gate checked **smoke-1**
