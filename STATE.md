@@ -28,6 +28,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 00:03 UTC: VonHD via claude resume **welcome-doc**
 - 2026-12-25 00:01 UTC: VonHD via claude revise **welcome-doc** (The owner asked for only one example, through Claude)
 - 2026-12-25 00:00 UTC: VonHD via claude claim **welcome-doc**
 - 2026-12-24 23:59 UTC: relay-gate merged **smoke-1**
