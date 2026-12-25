@@ -3,13 +3,14 @@
     "VonHD": {"roles": ["owner", "coordinator"], "provider": "human"},
     "VonHD via claude": {"roles": ["coordinator", "author", "reviewer"], "provider": "anthropic"},
     "VonHD via chatgpt-codex-connector": {"roles": ["coordinator", "author", "reviewer"], "provider": "openai"},
-    "chatgpt-codex-connector[bot]": {"roles": ["reviewer"], "provider": "openai"}
+    "chatgpt-codex-connector[bot]": {"roles": ["reviewer"], "provider": "openai", "automatic": true}
   },
   "note_prefix": "demo-",
-  "agent_paths": ["demo/"],
+  "instruction_files": ["AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "GEMINI.md", ".codex", ".claude", ".agents"],
+  "agent_paths": ["demo/", "tools/"],
   "owner_paths": ["demo/owner_only/"],
-  "protected_tests": ["demo/tests/"],
+  "protected_tests": ["demo/tests/", "tools/tests/"],
   "max_corrections": 2,
   "cross_provider_review": true,
-  "check": {"command": ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "demo/tests"], "pythonpath": "demo/src", "timeout": 120}
+  "check": {"command": ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "demo/tests", "tools"], "pythonpath": "demo/src", "timeout": 120}
 }

@@ -77,7 +77,7 @@ def open_task(policy, t, actor, a):
 def claim(policy, t, actor, a):
     role(policy, actor, "author")
     need(t["state"] == "open", f"task is {t['state']}" + (f", held by {t['author']}" if t["author"] else ""))
-    t.update(state="working", author=actor, attempt=t["attempt"] + 1, run=a["run"], paused=None)
+    t.update(state="working", author=actor, attempt=t["attempt"] + 1, run=a["run"], paused=None, asked=None, slanted=None)
 
 
 def resume(policy, t, actor, a):
@@ -105,7 +105,7 @@ def revise(policy, t, actor, a):
     tests = scope(policy, new["paths"], new["acceptance"])
     need("owner" in who["roles"] or all(under(p, t["paths"]) for p in new["paths"]), "only the owner can let a task change more files")
     t.update(new, min_tests=tests, needs_owner=t["needs_owner"] or touches_owner_paths(policy, new["paths"]), revision=t["revision"] + 1,
-             state="open" if t["state"] == "open" else "working", run=None, commit=None, evidence=None, review=None, approved=None)
+             state="open" if t["state"] == "open" else "working", superseded=t["commit"] or t.get("superseded"), asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
 
 
 def submit(policy, t, actor, a):
@@ -132,6 +132,21 @@ def checked(policy, t, actor, a):
         fail(t, evidence)
 
 
+def asked(policy, t, actor, a):
+    """The author asked an automatic reviewer to look. Its result only counts for a plain request, because a
+    slanted one can produce a clean result that looks the same. One slanted request spoils the whole attempt."""
+    role(policy, actor, "gate")
+    need(t["state"] not in ("open", *FINISHED), f"task is {t['state']}")
+    if a.get("slanted"):
+        t["slanted"] = str(a["slanted"])[:300]
+        if t["state"] == "reviewed" and policy["actors"][t["review"]["by"]].get("automatic"):
+            t.update(state="checked", review=None, approved=None)
+    else:
+        need(t["state"] == "checked" and a["commit"] == t["commit"], "ask for the review once this commit has passed its checks")
+        need(a["commit"] != t.get("superseded"), "a review of this commit may still be running for the old scope; make a new commit")
+        t["asked"] = {"commit": a["commit"]}
+
+
 def review(policy, t, actor, a):
     who = role(policy, actor, "reviewer")
     need(t["state"] == "checked", f"nothing to review while {t['state']}")
@@ -141,6 +156,9 @@ def review(policy, t, actor, a):
     need(a["commit"] == t["commit"], "review is for a different commit")
     need(a.get("revision", 0) == t["revision"], "review is for an earlier scope of this task; read it again and name its revision")
     need(a["verdict"] in ("accept", "reject"), "verdict is accept or reject")
+    if who.get("automatic") and a["verdict"] == "accept":
+        need(not t.get("slanted"), f"this attempt can't be accepted by an automatic reviewer: {t.get('slanted')}")
+        need((t.get("asked") or {}).get("commit") == t["commit"], "no plain review request was recorded for this commit")
     result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
     t["review"] = result
     if a["verdict"] == "accept":
@@ -193,7 +211,7 @@ def cancel(policy, t, actor, a):
     t["state"] = "cancelled"
 
 
-OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, review, approve, merge, merged, outdated, takeover, cancel)}
+OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, asked, review, approve, merge, merged, outdated, takeover, cancel)}
 
 
 def apply(policy, task, actor, op, args):
