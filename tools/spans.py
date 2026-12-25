@@ -1,5 +1,5 @@
 """Lengths of time between two moments."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 def minutes(start, end):
@@ -7,4 +7,4 @@ def minutes(start, end):
     a, b = (datetime.fromisoformat(t) for t in (start, end))
     if b < a:
         raise ValueError("end is before start")
-    return int((b - a).total_seconds() // 60)
+    return (b - a) // timedelta(minutes=1)
