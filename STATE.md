@@ -4,7 +4,7 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-- **welcome-doc**: approve commit `73a3bca`, reviewed by VonHD via chatgpt-codex-connector. Reply `/relay approve welcome-doc 73a3bca`
+None.
 
 ## Work in progress
 
@@ -28,6 +28,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 00:49 UTC: VonHD approve **welcome-doc**
 - 2026-12-25 00:41 UTC: VonHD via chatgpt-codex-connector review **welcome-doc**
 - 2026-12-25 00:04 UTC: relay-gate checked **welcome-doc**
 - 2026-12-25 00:04 UTC: VonHD via claude submit **welcome-doc**

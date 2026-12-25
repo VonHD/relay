@@ -1,6 +1,9 @@
 {
  "acceptance": "from pathlib import Path\nimport ast\nimport re\n\ndef page():\n    return Path(\"demo/docs/welcome.md\").read_text(encoding=\"utf-8\")\n\ndef test_welcome_and_explanation():\n    text = page().lower()\n    for word in (\"welcome\", \"demo\", \"initials\", \"first\"):\n        assert word in text\n    assert re.search(r\"upper[ -]?case|capital\", text)\n\ndef test_exactly_one_example():\n    assert page().count(\">>> initials(\") == 1\n    calls = re.findall(r\"(?m)^[ \\t]*>>> +initials\\((.*)\\)[ \\t]*\\n([^\\n]+)\", page())\n    assert len(calls) == 1\n    name = ast.literal_eval(calls[0][0].strip())\n    assert len(name.split()) >= 2\n    assert ast.literal_eval(calls[0][1].strip()) == \"\".join(w[0].upper() for w in name.split())\n",
- "approved": null,
+ "approved": {
+  "by": "VonHD",
+  "commit": "73a3bcab09398159b6f8a56ae45e0859980f9f19"
+ },
  "attempt": 1,
  "author": "VonHD via claude",
  "commit": "73a3bcab09398159b6f8a56ae45e0859980f9f19",
@@ -30,7 +33,7 @@
  },
  "revision": 1,
  "run": "d0bc62e981fa4309ac7ada118b8b34c9",
- "seq": 7,
+ "seq": 8,
  "spec": "Add demo/docs/welcome.md only. Welcome new users to the demo library. Explain how initials(name) joins the uppercase first letter of each whitespace-separated word. Give exactly one Python prompt example, for a multi-word synthetic name: >>> initials(...) with a string literal, and the resulting quoted string on the next line.",
  "state": "reviewed"
 }
