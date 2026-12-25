@@ -1,8 +1,8 @@
 {
  "acceptance": "def test_nothing():\n    assert True\n",
  "approved": null,
- "attempt": 0,
- "author": null,
+ "attempt": 1,
+ "author": "VonHD via claude",
  "commit": null,
  "corrections": 0,
  "evidence": null,
@@ -17,8 +17,8 @@
  "production": false,
  "review": null,
  "revision": 0,
- "run": null,
- "seq": 1,
+ "run": "54bd1e7d9ec6484ea44d6b4760f52405",
+ "seq": 2,
  "spec": "Throwaway check of the gate. No code is wanted; it will be cancelled at once.",
- "state": "open"
+ "state": "working"
 }

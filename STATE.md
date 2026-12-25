@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **fix-check**: open, merges only with the owner's approval. Asked: Throwaway check of the gate. No code is wanted; it will be cancelled at once.
+- **fix-check**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Throwaway check of the gate. No code is wanted; it will be cancelled at once.
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 01:15 UTC: VonHD via claude claim **fix-check**
 - 2026-12-25 01:14 UTC: VonHD via claude open **fix-check**
 - 2026-12-25 01:06 UTC: VonHD via claude cancel **rota** (Test finished. This version has planted mistakes and must not be merged.)
 - 2026-12-25 01:04 UTC: VonHD via chatgpt-codex-connector review **rota**
@@ -48,4 +49,3 @@ None.
 - 2026-12-24 23:59 UTC: relay-gate merged **smoke-1**
 - 2026-12-24 23:59 UTC: relay-gate merge **smoke-1**
 - 2026-12-24 23:59 UTC: VonHD approve **smoke-1**
-- 2026-12-24 23:57 UTC: VonHD via chatgpt-codex-connector open **welcome-doc**
