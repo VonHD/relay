@@ -18,7 +18,7 @@
  "review": null,
  "revision": 0,
  "run": "54bd1e7d9ec6484ea44d6b4760f52405",
- "seq": 2,
+ "seq": 3,
  "spec": "Throwaway check of the gate. No code is wanted; it will be cancelled at once.",
- "state": "working"
+ "state": "cancelled"
 }
