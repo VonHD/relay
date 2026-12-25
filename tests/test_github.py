@@ -90,3 +90,18 @@ def test_the_real_policy_gives_no_agent_the_owner_role():
     actors = json.loads((ROOT / "relay/policy.json").read_text())["actors"]
     assert [a for a, who in actors.items() if "owner" in who["roles"]] == ["VonHD"]
     assert all(who["provider"] != "human" for a, who in actors.items() if " via " in a or a.endswith("[bot]"))
+
+
+def test_a_run_that_does_not_say_which_attempt_it_is_counts_as_a_rerun(lab, monkeypatch, tmp_path):  # noqa: F811
+    """Rerunning an old run uses its old workflow file, which may not pass the attempt."""
+    seen = []
+    monkeypatch.setattr(github, "handle", lambda gate, comment, rerun: seen.append(rerun))
+    (tmp_path / "event.json").write_text(json.dumps({"comment": {}}))
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "event.json")])
+    for k, v in {"RELAY_REMOTE": lab.origin, "RELAY_DIR": str(tmp_path / "g.git")}.items():
+        monkeypatch.setenv(k, v)
+    for attempt in (None, "1", "2"):
+        monkeypatch.setenv("GITHUB_TOKEN", "x")
+        monkeypatch.delenv("RELAY_ATTEMPT", raising=False) if attempt is None else monkeypatch.setenv("RELAY_ATTEMPT", attempt)
+        github.main()
+    assert seen == [True, False, True]

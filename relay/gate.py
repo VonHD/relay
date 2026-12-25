@@ -154,8 +154,8 @@ class Gate:
     def do(self, actor, op, task, request=None, written=None, **args):
         """An outside request. Events only the gate may record are refused here, whoever asks.
         `request` is the transport's own id for this delivery: the same id never acts twice.
-        `written` is when it was sent: it does not count once the task has moved on. It needs a numeric `request`
-        that grows with every delivery."""
+        `written`, given for a repeat, is when it was first sent: it does not count once the task has moved on.
+        It needs a numeric `request` that grows with every delivery."""
         need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):

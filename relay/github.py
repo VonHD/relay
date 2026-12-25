@@ -45,8 +45,11 @@ def parse(body):
     return m[1], m[2], args, m[3]
 
 
-def handle(gate, comment):
-    """Carry out one comment. Returns the answer, or None if the comment is not a request."""
+def handle(gate, comment, rerun=False):
+    """Carry out one comment. Returns the answer, or None if the comment is not a request.
+
+    Anyone who can rerun a workflow can repeat an old comment with its author's authority, so a rerun counts
+    only if its task has not changed since. A first delivery always counts: others may overtake it on the way."""
     try:
         request = parse(comment["body"])
         if request is None:
@@ -59,7 +62,7 @@ def handle(gate, comment):
                 current = gate.notes().get(task)
                 need(current and note_id(current).startswith(commit), "the text has changed; read it again")
                 args["commit"] = note_id(current)
-            gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"], **args)
+            gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"] if rerun else None, **args)
             return {"ok": True, "result": {}, "state": "recorded", "commit": None, "evidence": None}
         if op == "advance":
             need(identity(comment) in gate.policy()["actors"], "unknown account")
@@ -70,7 +73,7 @@ def handle(gate, comment):
                 need(current.startswith(commit), "that is not the commit this task is waiting on")
                 args["commit"] = current
             try:
-                out = gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"], **args)
+                out = gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"] if rerun else None, **args)
             except Repeated:        # delivered again: finish and answer, but do not do it again
                 out = gate.repeated(identity(comment), op, task, str(comment["id"]))
         state = gate.advance(task)
@@ -102,7 +105,7 @@ def main():
         event = json.load(f)
     comment = event["comment"]
     token = os.environ.pop("GITHUB_TOKEN")
-    answer = handle(Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"]), comment)
+    answer = handle(Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"]), comment, rerun=os.environ.get("RELAY_ATTEMPT") != "1")    # unknown counts as a rerun
     if answer:
         api("POST", f"/repos/{event['repository']['full_name']}/issues/{event['issue']['number']}/comments", {"body": reply_text(comment["id"], answer)}, token)
 
