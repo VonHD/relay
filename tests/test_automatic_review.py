@@ -192,9 +192,20 @@ def test_rerunning_a_request_does_not_ask_again(pull):
 
 def test_strangers_and_the_owner_spoil_nothing(pull):
     pull.say("@codex review")
-    assert pull.say("what is @codex?", keep=False, login="stranger", app=None) is None
-    assert pull.say("@codex explain this", keep=False, app=None) is None
+    assert pull.say("what is @codex?", login="stranger", app=None) is None
+    assert pull.say("@codex explain this", app=None) is None
     pull.remarks.append({"pull_request_review_id": 1, "user": {"login": "human"}, "path": "src/value.py", "line": 1, "body": "Nice, thanks"})
+    assert pull.result()["state"] == "reviewed"
+
+
+@pytest.mark.parametrize("login", ["stranger", "human"])
+def test_anyone_elses_slanted_request_holds_the_result_until_it_is_removed(pull, login):
+    """It may have started a second review, whose clean result would look like the first one's."""
+    pull.say("@codex review")
+    assert pull.say(SLANT, login=login, app=None) is None
+    assert "more than the plain request" in pull.result()["refused"] and not pull.gate.task("T")["slanted"]
+    pull.comments = [c for c in pull.comments if c["body"] != SLANT]
+    pull.say("@codex review")
     assert pull.result()["state"] == "reviewed"
 
 

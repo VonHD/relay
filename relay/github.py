@@ -113,6 +113,11 @@ def pages(get, path):
         n += 1
 
 
+def requests(talk):
+    """What anyone's comments asked the reviewer to do. A mention that asks for no review starts none."""
+    return [c["body"] for c in talk if automatic.asks(c["body"]) and "review" in c["body"].lower() and not c["user"]["login"].endswith("[bot]")]
+
+
 def doubt(task, t, pull, issue, talk, get):
     """Why a result without findings is not good evidence, or None. Nothing here is taken on trust from the
     author: the receipt must be the reviewer's own, unedited, about this commit, and newer than a plain request."""
@@ -126,7 +131,7 @@ def doubt(task, t, pull, issue, talk, get):
         return "there is no receipt from the reviewer for this commit after the request"
     if any(e["event"] == "base_ref_changed" for e in pages(get, f"{issue}/events")):
         return "the pull request was pointed at another branch at some time"
-    return slant(task, t, pull, [c["body"] for c in talk if automatic.asks(c["body"]) and not c["user"]["login"].endswith("[bot]")])
+    return slant(task, t, pull, requests(talk))
 
 
 def handle_pull(gate, event, get, rerun=False):
@@ -166,7 +171,7 @@ def handle_pull(gate, event, get, rerun=False):
         remarks = pages(get, f"/repos/{repo}/pulls/{number}/comments")
         findings = [automatic.finding(r) for r in remarks if r["pull_request_review_id"] in found]
         if not found:
-            why = doubt(task, t, pull, issue, pages(get, f"{issue}/comments"), get) or slant(task, t, pull, [r["body"] for r in remarks if automatic.asks(r["body"]) and not r["user"]["login"].endswith("[bot]")])
+            why = doubt(task, t, pull, issue, pages(get, f"{issue}/comments"), get) or slant(task, t, pull, requests(remarks))
             need(not why, f"the clean result does not count: {why}")
         gate.do(automatic.LOGIN, "review", task, commit=commit, revision=t["revision"], verdict="reject" if found else "accept", findings=findings)
         state = gate.advance(task)
