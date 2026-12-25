@@ -138,3 +138,45 @@ def test_an_unreachable_repository_leaves_the_outcome_open_not_guessed(lab):  # 
     assert lab.gate.task("T")["state"] == "reviewed"
     assert lab.new_gate().advance("T")["state"] == "merged" and lab.main() == c
     assert [e["op"] for e in lab.gate.history()].count("merged") == 1
+
+
+# -- an old request, replayed later by someone who can rerun a workflow --------------------------------
+def test_an_approval_that_never_counted_cannot_be_replayed_after_the_scope_changed(lab):  # noqa: F811
+    """Anyone who can rerun a workflow replays the original comment, with its author's authority."""
+    set_accounts(lab)
+    say = lambda who, text, app=None: github.handle(lab.gate, comment(who, text, app))  # noqa: E731
+    say("human", "/relay open T\n" + json.dumps({**TASK, "needs_owner": True}))
+    a = say("human", "/relay claim T", "claude")["result"]
+    c = lab.push(a, GOOD)
+    say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
+    early = comment("human", f"/relay approve T {c[:7]}")
+    assert "nothing to approve" in github.handle(lab.gate, early)["refused"]        # not reviewed yet: never recorded
+    say("human", "/relay revise T\n" + json.dumps(NARROW), "claude")
+    a = say("human", "/relay resume T", "claude")["result"]
+    say("human", "/relay submit T\n" + json.dumps({"run": a["run"], "commit": c}), "claude")
+    assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "verdict": "accept", "revision": 1}))["state"] == "reviewed"
+    assert "changed after this was written" in github.handle(lab.gate, early).get("refused", "")
+    assert lab.gate.task("T")["approved"] is None
+    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+
+
+def test_a_failed_owner_reassignment_cannot_be_replayed_onto_a_later_holder(lab):  # noqa: F811
+    set_accounts(lab)
+    github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
+    lost = comment("human", '/relay takeover T\n{"why": "stuck"}')                    # its run crashed before recording
+    a = github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["result"]
+    assert "changed after this was written" in github.handle(lab.gate, lost).get("refused", "")
+    assert lab.gate.task("T")["run"] == a["run"]
+
+
+def test_a_request_whose_run_failed_still_works_if_nothing_changed(lab):  # noqa: F811
+    set_accounts(lab)
+    github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
+    lost = comment("human", "/relay claim T", "claude")
+    assert github.handle(lab.gate, lost)["state"] == "working"
+
+
+def test_a_request_id_that_is_not_a_number_does_not_block_the_task(lab):  # noqa: F811
+    set_accounts(lab)
+    lab.gate.do("human", "open", "T", request="c1", **TASK)
+    assert github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["state"] == "working"

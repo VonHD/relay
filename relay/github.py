@@ -52,13 +52,14 @@ def handle(gate, comment):
         if request is None:
             return None
         op, task, args, commit = request
-        args.pop("request", None)       # the delivery's id comes from GitHub, never from the text
+        for k in ("request", "written"):    # these come from GitHub, never from the text
+            args.pop(k, None)
         if op in NOTE_OPS:
             if commit:
                 current = gate.notes().get(task)
                 need(current and note_id(current).startswith(commit), "the text has changed; read it again")
                 args["commit"] = note_id(current)
-            gate.do(identity(comment), op, task, request=str(comment["id"]), **args)
+            gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"], **args)
             return {"ok": True, "result": {}, "state": "recorded", "commit": None, "evidence": None}
         if op == "advance":
             need(identity(comment) in gate.policy()["actors"], "unknown account")
@@ -69,7 +70,7 @@ def handle(gate, comment):
                 need(current.startswith(commit), "that is not the commit this task is waiting on")
                 args["commit"] = current
             try:
-                out = gate.do(identity(comment), op, task, request=str(comment["id"]), **args)
+                out = gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"], **args)
             except Repeated:        # delivered again: finish and answer, but do not do it again
                 out = gate.repeated(identity(comment), op, task, str(comment["id"]))
         state = gate.advance(task)
