@@ -22,12 +22,18 @@
  ],
  "paused": null,
  "production": false,
- "review": null,
+ "review": {
+  "by": "VonHD via claude",
+  "commit": "92aefa1e3823b3b7a03e4a9f35857ba573f4d433",
+  "findings": [],
+  "provider": "anthropic",
+  "verdict": "accept"
+ },
  "revision": 1,
  "run": "8ec67d4d65bd429a9aca43752007dfd2",
- "seq": 8,
+ "seq": 9,
  "slanted": null,
  "spec": "Made-up task for a failover test. Add `demo/src/teamplan/load.py` with one function, `overloaded(plan, limit, limits=None)`.\n\n- `plan` is any iterable of `(name, day, hours)`. `hours` is a whole number, 0 or more.\n- Return the sorted list of names whose hours over all days add up to more than their applicable limit. Equality is fine. `limits` is an optional mapping from name to personal limit. Missing names use `limit`. Zero is a valid override. Reject negative personal limits even for absent people.\n- Negative hours or a negative limit raise `ValueError`.\n- Do not change the caller's data. Only the standard library.\n\nThis task is not meant to be merged.",
- "state": "checked",
+ "state": "reviewed",
  "superseded": []
 }
