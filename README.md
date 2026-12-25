@@ -20,7 +20,7 @@ No assistant's own memory is the record. After every event the gate rewrites `ST
 
 - Changing the assistant you talk to moves no task. Only claim, resume and an authorized takeover do.
 - Changing a task's scope keeps its name and holder, and voids earlier checks, reviews and approvals. Only the owner can let it touch more files.
-- The same request delivered twice acts once.
+- The same request delivered twice acts once. A request written before the task last changed is refused, so an old approval cannot be replayed.
 - A worker that hits its usage limit suspends its task and still holds it.
 - A decision written by an agent stays "not confirmed" until the owner confirms those exact words.
 

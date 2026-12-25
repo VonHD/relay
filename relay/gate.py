@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
 
 from . import rules, state
@@ -92,7 +93,7 @@ class Gate:
     def notes(self):
         return self.all("notes", self.fetch(LEDGER))
 
-    def record(self, name, actor, op, args, request=None):
+    def record(self, name, actor, op, args, request=None, written=None):
         """Apply one event and store the result, retrying if another event got in first."""
         need(rules.TASK_ID.fullmatch(name), "bad task name" if op not in NOTE_OPS else "bad note name")
         folder, apply = ("notes", rules.apply_note) if op in NOTE_OPS else ("tasks", rules.apply)
@@ -101,6 +102,10 @@ class Gate:
             events = self.history(tip) if tip else []
             if request and any(e.get("request") == request for e in events):
                 raise Repeated("this request was already handled")
+            # Whoever can rerun a workflow can replay an old request with its author's authority. One that
+            # failed or was refused is not in the ledger, so its age is what shows that it is out of date.
+            need(not written or all(datetime.fromisoformat(e["at"]) <= datetime.fromisoformat(written) for e in events if (e["folder"], e["name"]) == (folder, name)),
+                 f"{name} changed after this was written; read it again and send a new request")
             need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             new = apply(policy, self.read(name, tip, folder), actor, op, args)
             # The id matters: two identical events in the same second would otherwise be the same
@@ -140,16 +145,17 @@ class Gate:
         return state.catchup(actor, self.all("tasks", tip), self.all("notes", tip), self.history(tip) if tip else [])
 
     # -- operations people and workers use --------------------------------------------------------
-    def do(self, actor, op, task, request=None, **args):
+    def do(self, actor, op, task, request=None, written=None, **args):
         """An outside request. Events only the gate may record are refused here, whoever asks.
-        `request` is the transport's own id for this delivery: the same id never acts twice."""
+        `request` is the transport's own id for this delivery: the same id never acts twice.
+        `written` is when it was sent: it does not count once the task has moved on."""
         need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):
             args["run"] = uuid.uuid4().hex
         if op == "submit" and "commit" not in args:
             args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
-        new = self.record(task, actor, op, args, request)
+        new = self.record(task, actor, op, args, request, written)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
     def repeated(self, actor, op, task, request):

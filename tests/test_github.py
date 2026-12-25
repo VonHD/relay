@@ -6,6 +6,7 @@ from test_launch import ACCEPT, FAKE, OK
 
 import json
 import sys
+import time
 
 from relay import github, launch
 from relay.rules import Refused
@@ -15,7 +16,7 @@ IDS = itertools.count(1000)          # GitHub never gives two comments the same 
 
 
 def comment(login, body, app=None, n=None):
-    return {"id": n or next(IDS), "user": {"login": login}, "body": body, "performed_via_github_app": {"slug": app} if app else None}
+    return {"id": n or next(IDS), "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "user": {"login": login}, "body": body, "performed_via_github_app": {"slug": app} if app else None}
 
 
 def test_parse():
