@@ -2,6 +2,7 @@
 changes under a worker, lost answers and unreachable services."""
 import json
 import os
+import time
 
 import pytest
 from test_gate import GOOD, TASK, lab, sh  # noqa: F401
@@ -155,7 +156,7 @@ def test_an_approval_that_never_counted_cannot_be_replayed_after_the_scope_chang
     a = say("human", "/relay resume T", "claude")["result"]
     say("human", "/relay submit T\n" + json.dumps({"run": a["run"], "commit": c}), "claude")
     assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "verdict": "accept", "revision": 1}))["state"] == "reviewed"
-    assert "changed after this was written" in github.handle(lab.gate, early).get("refused", "")
+    assert "changed after this was written" in github.handle(lab.gate, early, rerun=True).get("refused", "")
     assert lab.gate.task("T")["approved"] is None
     assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
 
@@ -165,7 +166,7 @@ def test_a_failed_owner_reassignment_cannot_be_replayed_onto_a_later_holder(lab)
     github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
     lost = comment("human", '/relay takeover T\n{"why": "stuck"}')                    # its run crashed before recording
     a = github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["result"]
-    assert "changed after this was written" in github.handle(lab.gate, lost).get("refused", "")
+    assert "changed after this was written" in github.handle(lab.gate, lost, rerun=True).get("refused", "")
     assert lab.gate.task("T")["run"] == a["run"]
 
 
@@ -173,10 +174,41 @@ def test_a_request_whose_run_failed_still_works_if_nothing_changed(lab):  # noqa
     set_accounts(lab)
     github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
     lost = comment("human", "/relay claim T", "claude")
-    assert github.handle(lab.gate, lost)["state"] == "working"
+    assert github.handle(lab.gate, lost, rerun=True)["state"] == "working"
 
 
 def test_a_request_id_that_is_not_a_number_does_not_block_the_task(lab):  # noqa: F811
     set_accounts(lab)
     lab.gate.do("human", "open", "T", request="c1", **TASK)
     assert github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["state"] == "working"
+
+
+# -- a first delivery that something else overtakes is not a replay --------------------------------------
+def later(c, seconds=-5):
+    """The same comment, written a few seconds ago: a run starts some time after its comment."""
+    return {**c, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + seconds))}
+
+
+def test_the_owner_can_stop_a_task_while_its_checks_finish(lab):  # noqa: F811
+    set_accounts(lab)
+    github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
+    a = github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["result"]
+    lab.gate.do("human via claude", "submit", "T", run=a["run"], commit=lab.push(a, GOOD))
+    stop = later(comment("human", "/relay cancel T"))
+    assert lab.gate.advance("T")["state"] == "checked"
+    assert github.handle(lab.gate, stop)["state"] == "cancelled"
+
+
+def test_a_busy_holder_cannot_hold_off_the_owner(lab):  # noqa: F811
+    set_accounts(lab)
+    github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
+    github.handle(lab.gate, comment("human", "/relay claim T", "claude"))
+    stop = later(comment("human", '/relay takeover T\n{"why": "it is looping"}'))
+    github.handle(lab.gate, comment("human", "/relay resume T", "claude"))
+    assert github.handle(lab.gate, stop)["state"] == "open"
+
+
+def test_two_requests_sent_together_both_count(lab):  # noqa: F811
+    set_accounts(lab)
+    first, second = comment("human", "/relay open T\n" + json.dumps(TASK)), later(comment("human", "/relay claim T", "claude"))
+    assert github.handle(lab.gate, first)["ok"] and github.handle(lab.gate, second)["state"] == "working"
