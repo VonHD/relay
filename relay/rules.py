@@ -105,7 +105,7 @@ def revise(policy, t, actor, a):
     tests = scope(policy, new["paths"], new["acceptance"])
     need("owner" in who["roles"] or all(under(p, t["paths"]) for p in new["paths"]), "only the owner can let a task change more files")
     t.update(new, min_tests=tests, needs_owner=t["needs_owner"] or touches_owner_paths(policy, new["paths"]), revision=t["revision"] + 1,
-             state="open" if t["state"] == "open" else "working", superseded=t["commit"] or t.get("superseded"), asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
+             state="open" if t["state"] == "open" else "working", superseded=[*t.get("superseded", []), *([t["commit"]] if t["commit"] else [])], asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
 
 
 def submit(policy, t, actor, a):
@@ -143,8 +143,8 @@ def asked(policy, t, actor, a):
             t.update(state="checked", review=None, approved=None)
     else:
         need(t["state"] == "checked" and a["commit"] == t["commit"], "ask for the review once this commit has passed its checks")
-        need(a["commit"] != t.get("superseded"), "a review of this commit may still be running for the old scope; make a new commit")
-        t["asked"] = {"commit": a["commit"]}
+        need(a["commit"] not in t.get("superseded", []), "a review of this commit may still be running for the old scope; make a new commit")
+        t["asked"] = {"commit": a["commit"], "id": a["id"], "at": a["at"]}
 
 
 def review(policy, t, actor, a):
@@ -159,6 +159,7 @@ def review(policy, t, actor, a):
     if who.get("automatic") and a["verdict"] == "accept":
         need(not t.get("slanted"), f"this attempt can't be accepted by an automatic reviewer: {t.get('slanted')}")
         need((t.get("asked") or {}).get("commit") == t["commit"], "no plain review request was recorded for this commit")
+        t["needs_owner"] = True     # nobody has shown yet that an automatic review can replace the owner's look
     result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
     t["review"] = result
     if a["verdict"] == "accept":

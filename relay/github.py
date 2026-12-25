@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from .adapters import codex_review as automatic
+from .adapters import signatures
 from .gate import NOTE_OPS, Gate
 from .rules import FINISHED, Refused, Repeated, need, note_id
 
@@ -25,9 +26,6 @@ COMMAND = re.compile(r"/relay ([a-z-]+) ([A-Za-z0-9-]+)(?: ([0-9a-f]{7,40}))?")
 MARK = "<!-- relay-reply:{} -->"
 GATE_BOT = "github-actions[bot]"
 BRANCH = re.compile(r"relay/([A-Za-z0-9-]+)/a([0-9]+)")
-# What an app may add around a pull request text or a comment to say who wrote it.
-SIGNATURE = re.compile(r"<!-- claude-projects-attribution -->|_Requested by \*\*[\w .-]{1,40}\*\* · \[project thread\]\(https://claude\.ai/code/project/[\w?=&-]+\)_"
-                       r"|(?:🤖 |_)Generated (?:with|by) \[Claude Code\]\(https://claude\.(?:com/claude-code|ai/code)\)_?|https://claude\.ai/code/session_\w+|---")
 
 
 def identity(comment):
@@ -88,65 +86,93 @@ def handle(gate, comment, rerun=False):
         return {"ok": False, "refused": str(e)}
 
 
-def bare(text):
-    return "\n".join(line.strip() for line in SIGNATURE.sub("", (text or "").replace("\r", "")).strip().split("\n"))
-
-
 def pull_text(task, t):
     """The only title and description a task's pull request may have, so that the author can't brief the reviewer."""
     return f"Relay task {task}", f"Review this change against the task below. It is the whole specification.\n\n{t['spec']}"
 
 
-def slant(task, t, pull, said):
-    """Why a request for an automatic review does not count, or None. `said` is everything the author wrote there."""
+def slant(task, t, pull, requests):
+    """What the author did that could tilt an automatic review, or None."""
     title, body = pull_text(task, t)
-    if pull["title"] != title or bare(pull["body"]) != bare(body):
+    if pull["base"]["ref"] != "main":
+        return "the pull request is not against main, so the reviewer sees a different change"
+    if pull["title"] != title or signatures.pull(pull["body"]) != signatures.tidy(body):
         return "the pull request's title or description is not the task's own text"
-    if any(bare(s) != automatic.REQUEST for s in said):
-        return "the author wrote something other than the plain review request on the pull request"
+    if any(signatures.comment(r) != automatic.REQUEST for r in requests):
+        return "a review request on this pull request says more than the plain request"
     return None
 
 
-def handle_pull(gate, event, get):
+def pages(get, path):
+    out, n = [], 1
+    while True:
+        page = get(f"{path}?per_page=100&page={n}")
+        out += page
+        if len(page) < 100:
+            return out
+        n += 1
+
+
+def doubt(task, t, pull, issue, talk, get):
+    """Why a result without findings is not good evidence, or None. Nothing here is taken on trust from the
+    author: the receipt must be the reviewer's own, unedited, about this commit, and newer than a plain request."""
+    asked = t.get("asked") or {}
+    if asked.get("commit") != t["commit"]:
+        return "no plain review request was recorded for this commit"
+    request = [c for c in talk if c["id"] == asked["id"]]
+    if not request or request[0]["updated_at"] != request[0]["created_at"]:
+        return "the review request was edited or deleted"
+    if not any(c["user"]["login"] == automatic.LOGIN and c["updated_at"] == c["created_at"] > asked["at"] and automatic.clean(c["body"], t["commit"]) for c in talk):
+        return "there is no receipt from the reviewer for this commit after the request"
+    if any(e["event"] == "base_ref_changed" for e in pages(get, f"{issue}/events")):
+        return "the pull request was pointed at another branch at some time"
+    return slant(task, t, pull, [c["body"] for c in talk if automatic.asks(c["body"]) and not c["user"]["login"].endswith("[bot]")])
+
+
+def handle_pull(gate, event, get, rerun=False):
     """A comment on a pull request: a request for an automatic review, or that reviewer's result.
 
     Who acted is taken from `sender`. Anyone with write access can edit a bot's comment, but then they are the
     sender. Returns the answer, or None if there is nothing to say."""
-    comment, sender, base = event["comment"], event["sender"]["login"], f"/repos/{event['repository']['full_name']}"
-    number = event["issue"]["number"]
-    pull = get(f"{base}/pulls/{number}")
+    comment, sender, repo, number = event["comment"], event["sender"]["login"], event["repository"]["full_name"], event["issue"]["number"]
+    issue, pull = f"/repos/{repo}/issues/{number}", get(f"/repos/{repo}/pulls/{number}")
     m = BRANCH.fullmatch(pull["head"]["ref"])
-    if not m or (pull["head"]["repo"] or {}).get("full_name") != event["repository"]["full_name"]:
+    if not m or (pull["head"]["repo"] or {}).get("full_name") != repo:
         return None
     task = m[1]
     try:
         t = gate.task(task)
         if t["attempt"] != int(m[2]) or t["state"] in FINISHED:
             return None
+        # Requests made before the claim were never recorded, so a pull request that old can't be judged.
+        old = pull["created_at"] < max(e["at"][:19] for e in gate.history() if (e["folder"], e["name"], e["op"]) == ("tasks", task, "claim")) + "Z"
         if sender != automatic.LOGIN:
-            if sender == GATE_BOT or not automatic.asks(comment["body"]):
-                return None
-            why = "a request was edited" if event["action"] != "created" else slant(task, t, pull, [comment["body"]])
-            gate.record(task, gate.me, "asked", {"commit": pull["head"]["sha"], "slanted": why})
+            actors = gate.policy()["actors"]
+            if not automatic.asks(comment["body"]) or sender not in {a.split(" via ")[0] for a in actors}:
+                return None                     # a stranger can't spoil anyone's work
+            need(not old, "this pull request is older than the current attempt; close it and open a new one")
+            created = event["action"] == "created"
+            why = slant(task, t, pull, [comment["body"]]) if created else "a review request was edited"
+            if why and created and "owner" in actors.get(identity(comment), {}).get("roles", []):
+                return None                     # the owner may ask what they like; it is no plain request, so it counts for nothing
+            gate.record(task, gate.me, "asked", {"commit": pull["head"]["sha"], "id": comment["id"], "at": comment["created_at"], "slanted": why},
+                        request=str(comment["id"]) if created else None, written=comment["created_at"] if rerun and not why else None)
             need(not why, f"{why}. No automatic review can accept this attempt any more")
             return None
         commit = automatic.finished(comment["body"])
-        if comment["user"]["login"] != automatic.LOGIN or commit != t["commit"] or t["state"] != "checked":
+        if old or comment["user"]["login"] != automatic.LOGIN or commit != t["commit"] or t["state"] != "checked":
             return None
-        reviews = get(f"{base}/pulls/{number}/reviews?per_page=100")
-        remarks = get(f"{base}/pulls/{number}/comments?per_page=100")
-        found = {r["id"] for r in reviews if r["user"]["login"] == automatic.LOGIN and r["commit_id"] == commit}
+        found = {r["id"] for r in pages(get, f"/repos/{repo}/pulls/{number}/reviews") if r["user"]["login"] == automatic.LOGIN and r["commit_id"] == commit}
+        remarks = pages(get, f"/repos/{repo}/pulls/{number}/comments")
         findings = [automatic.finding(r) for r in remarks if r["pull_request_review_id"] in found]
         if not found:
-            said = [c["body"] for c in get(f"{base}/issues/{number}/comments?per_page=100") if identity(c) == t["author"]]
-            # GitHub does not say which app wrote a remark on the code, so there the account has to do.
-            said += [c["body"] for c in [*remarks, *reviews] if c["body"] and c["user"]["login"] == t["author"].split(" via ")[0]]
-            why = slant(task, t, pull, said)
-            if why:
-                gate.record(task, gate.me, "asked", {"slanted": why})
+            why = doubt(task, t, pull, issue, pages(get, f"{issue}/comments"), get) or slant(task, t, pull, [r["body"] for r in remarks if automatic.asks(r["body"]) and not r["user"]["login"].endswith("[bot]")])
+            need(not why, f"the clean result does not count: {why}")
         gate.do(automatic.LOGIN, "review", task, commit=commit, revision=t["revision"], verdict="reject" if found else "accept", findings=findings)
         state = gate.advance(task)
         return {"ok": True, "result": {}, "state": state["state"], "commit": state["commit"], "evidence": state["evidence"]}
+    except Repeated:
+        return None
     except Refused as e:
         return {"ok": False, "refused": str(e)}
 
@@ -175,10 +201,11 @@ def main():
     comment = event["comment"]
     token = os.environ.pop("GITHUB_TOKEN")
     gate = Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"])
+    rerun = os.environ.get("RELAY_ATTEMPT") != "1"    # unknown counts as a rerun
     if event.get("issue", {}).get("pull_request"):
-        answer = handle_pull(gate, event, lambda path: api("GET", path, token=token))
+        answer = handle_pull(gate, event, lambda path: api("GET", path, token=token), rerun)
     else:
-        answer = handle(gate, comment, rerun=os.environ.get("RELAY_ATTEMPT") != "1")    # unknown counts as a rerun
+        answer = handle(gate, comment, rerun=rerun)
     if answer:
         api("POST", f"/repos/{event['repository']['full_name']}/issues/{event['issue']['number']}/comments", {"body": reply_text(comment["id"], answer)}, token)
 

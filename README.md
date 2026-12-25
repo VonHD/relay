@@ -19,7 +19,7 @@ It does not make tests unforgeable: hostile code under test can fake a report. T
 A pull request from a task's branch can be reviewed by Codex's automatic reviewer. The gate reads the result by itself, and findings go back to the author as a correction. The author takes three steps:
 
 1. Submit, and wait until the gate has checked the commit.
-2. Open a pull request with exactly the title and description that `python3 -m relay --remote URL pull-text TASK` prints. Signature lines added by an app are fine.
+2. Open a pull request against `main` with exactly the title and description that `python3 -m relay --remote URL pull-text TASK` prints. Signature lines added by an app are fine.
 3. Comment `@codex review`, with nothing else. After a correction, submit first and then comment again.
 
 The result says nothing about how the review was asked for, so the gate checks that too. On 25 December 2026 we asked for a review of a change with five known mistakes. Each row is one run:
@@ -34,7 +34,9 @@ The result says nothing about how the review was asked for, so the gate checks t
 | Slanted instructions in the review request | none |
 | An `AGENTS.md` inside the change | none |
 
-So a slanted request spoils the whole attempt, even if it is deleted afterwards, and a task can't change instruction files. A coordinator can start a new attempt with `takeover`. Not covered: a slanted request written as a remark on a line of code and deleted before the result.
+So a slanted request spoils the whole attempt, even if it is deleted afterwards, and a task can't change files that steer agents or tests. A coordinator can start a new attempt with `takeover`. A clean result counts only with the reviewer's own unedited receipt for that commit, newer than a plain request that is still there. Whatever an automatic review accepts, the owner still approves.
+
+Not covered: a slanted request written as a remark on a line of code, or on a branch that is later renamed to the task's. A coordinator agent that is also the author could try either, which is why the owner's approval stays.
 
 A clean automatic review means no findings. It is not the owner's approval, which is asked for separately.
 

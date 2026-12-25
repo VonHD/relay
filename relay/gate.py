@@ -233,8 +233,8 @@ class Gate:
                 problems.append(f"changed outside the task: {path}")
             if mode in ("120000", "160000"):
                 problems.append(f"links and submodules are not accepted: {path}")
-            if set(path.split("/")) & set(policy.get("instruction_files", [])):
-                problems.append(f"instructions to agents can't be changed by a task: {path}")
+            if set(path.split("/")) & set(policy.get("never_changed", [])):
+                problems.append(f"files that steer agents or tests can't be changed by a task: {path}")
         if not problems:
             problems, tests, output = self.run_checks(policy, t, base)
         return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:]}

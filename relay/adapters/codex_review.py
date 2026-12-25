@@ -21,13 +21,18 @@ def finished(body):
     """The full commit id a completed review was about, or None."""
     m = STATE.search(body or "")
     try:
-        review = json.loads(m[1])["code_review"] if m else {}
-    except (ValueError, KeyError):
+        review = (json.loads(m[1]).get("code_review") if m else None) or {}
+    except ValueError:
         return None
     return review.get("commit_sha") if review.get("status") == "completed" else None
 
 
+def clean(body, commit):
+    """Whether this is the reviewer's receipt for that commit, saying it found nothing."""
+    return "codex-review-receipt" in body and "Didn't find any major issues" in body and f"`{commit[:10]}`" in body
+
+
 def finding(comment):
     """One finding as plain text: where, then the title and the explanation."""
-    text = re.sub(r"<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*", "", comment["body"]).split("Useful? React with")[0]
+    text = re.sub(r"</?(?:sub|sup|br|p|details|summary)\b[^>]*>|<!--.*?-->|!\[[^\]]*\]\([^)]*\)|\*\*", "", comment["body"]).split("Useful? React with")[0]
     return f"{comment['path']}:{comment.get('line') or comment.get('original_line')}: {' '.join(text.split())}"[:1500]
