@@ -30,6 +30,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 06:49 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:48 UTC: relay-gate checked **loop-check**
 - 2026-12-25 06:48 UTC: VonHD via claude submit **loop-check**
 - 2026-12-25 06:48 UTC: VonHD via claude suspend **failover-probe** (Usage limit (simulated for the failover test). Adding up works; negative values are not checked yet.)
@@ -49,4 +50,3 @@ None.
 - 2026-12-25 01:15 UTC: VonHD via claude claim **fix-check**
 - 2026-12-25 01:14 UTC: VonHD via claude open **fix-check**
 - 2026-12-25 01:06 UTC: VonHD via claude cancel **rota** (Test finished. This version has planted mistakes and must not be merged.)
-- 2026-12-25 01:04 UTC: VonHD via chatgpt-codex-connector review **rota**
