@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **loop-check**: working, attempt 1 held by VonHD via claude. Asked: Add \`tools/spans.py\` with one function, \`minutes(start, end)\`. Both arguments are ISO 8601 texts with a UTC offset, such as \`2026-12-25T01:15:00+00:00\`. It returns the whole minutes from start to end, rounded down, as an int. - The two offsets may differ. - If end is before start, raise ValueError. - Only the standard library. Change no other file.
+- **loop-check**: checking, attempt 1 held by VonHD via claude. Asked: Add \`tools/spans.py\` with one function, \`minutes(start, end)\`. Both arguments are ISO 8601 texts with a UTC offset, such as \`2026-12-25T01:15:00+00:00\`. It returns the whole minutes from start to end, rounded down, as an int. - The two offsets may differ. - If end is before start, raise ValueError. - Only the standard library. Change no other file.
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 06:41 UTC: VonHD via claude submit **loop-check**
 - 2026-12-25 06:41 UTC: VonHD via claude claim **loop-check**
 - 2026-12-25 06:40 UTC: VonHD via claude open **loop-check**
 - 2026-12-25 01:15 UTC: VonHD via claude cancel **fix-check**
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 00:04 UTC: VonHD via claude submit **welcome-doc**
 - 2026-12-25 00:03 UTC: VonHD via claude resume **welcome-doc**
 - 2026-12-25 00:01 UTC: VonHD via claude revise **welcome-doc** (The owner asked for only one example, through Claude)
-- 2026-12-25 00:00 UTC: VonHD via claude claim **welcome-doc**
