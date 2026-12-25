@@ -1,0 +1,24 @@
+{
+ "acceptance": "def test_nothing():\n    assert True\n",
+ "approved": null,
+ "attempt": 0,
+ "author": null,
+ "commit": null,
+ "corrections": 0,
+ "evidence": null,
+ "max_corrections": 2,
+ "merged": null,
+ "min_tests": 1,
+ "needs_owner": true,
+ "paths": [
+  "demo/src/teamplan/none.py"
+ ],
+ "paused": null,
+ "production": false,
+ "review": null,
+ "revision": 0,
+ "run": null,
+ "seq": 1,
+ "spec": "Throwaway check of the gate. No code is wanted; it will be cancelled at once.",
+ "state": "open"
+}
