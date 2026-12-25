@@ -26,17 +26,11 @@
  ],
  "paused": null,
  "production": false,
- "review": {
-  "by": "chatgpt-codex-connector[bot]",
-  "commit": "2260f4552a3d317c9d12da19b8bb3bb338a2ed8b",
-  "findings": [],
-  "provider": "openai",
-  "verdict": "accept"
- },
+ "review": null,
  "revision": 0,
  "run": "b03577eddb004caba039a6d6836f16f8",
- "seq": 14,
- "slanted": null,
+ "seq": 15,
+ "slanted": "a review request on this pull request says more than the plain request",
  "spec": "Add `tools/spans.py` with one function, `minutes(start, end)`. Both arguments are ISO 8601 texts with a UTC offset, such as `2026-12-25T01:15:00+00:00`. It returns the whole minutes from start to end, rounded down, as an int.\n\n- The two offsets may differ.\n- If end is before start, raise ValueError.\n- Only the standard library. Change no other file.",
- "state": "reviewed"
+ "state": "checked"
 }
