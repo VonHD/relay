@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **welcome-doc**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Add demo/docs/welcome.md only. Welcome new users to the demo library. Explain how initials(name) joins the uppercase first letter of each whitespace-separated word. Give three Python prompt examples with expected outputs, covering a multi-word name, extra whitespace and an empty string. Use \>\>\> initials(...) with a string literal and show the resulting quoted string on the next line. Use synthe…
+- **welcome-doc**: working, attempt 1 held by VonHD via claude, scope revised 1 time(s), merges only with the owner's approval. Asked: Add demo/docs/welcome.md only. Welcome new users to the demo library. Explain how initials(name) joins the uppercase first letter of each whitespace-separated word. Give exactly one Python prompt example, for a multi-word synthetic name: \>\>\> initials(...) with a string literal, and the resulting quoted string on the next line.
 
 ## Open questions
 
@@ -28,6 +28,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 00:01 UTC: VonHD via claude revise **welcome-doc** (The owner asked for only one example, through Claude)
 - 2026-12-25 00:00 UTC: VonHD via claude claim **welcome-doc**
 - 2026-12-24 23:59 UTC: relay-gate merged **smoke-1**
 - 2026-12-24 23:59 UTC: relay-gate merge **smoke-1**
