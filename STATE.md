@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **rota**: open, merges only with the owner's approval. Asked: Add \`demo/src/teamplan/rota.py\`, using only the Python standard library, with three functions. Days are whole numbers counted from 0. \*\*plan(tasks, people)\*\* decides who does what, and when. - A task is a dict: \`name\`, \`days\` (a whole number, 1 or more), \`skill\`, and optionally \`after\` (a list of task names) and \`due\` (a day number, 0 or more, or None). - A person is a dict: \`name…
+- **rota**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Add \`demo/src/teamplan/rota.py\`, using only the Python standard library, with three functions. Days are whole numbers counted from 0. \*\*plan(tasks, people)\*\* decides who does what, and when. - A task is a dict: \`name\`, \`days\` (a whole number, 1 or more), \`skill\`, and optionally \`after\` (a list of task names) and \`due\` (a day number, 0 or more, or None). - A person is a dict: \`name…
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-25 00:54 UTC: VonHD via claude claim **rota**
 - 2026-12-25 00:53 UTC: VonHD via claude open **rota**
 - 2026-12-25 00:49 UTC: relay-gate merged **welcome-doc**
 - 2026-12-25 00:49 UTC: relay-gate merge **welcome-doc**
@@ -48,4 +49,3 @@ None.
 - 2026-12-24 23:49 UTC: VonHD via claude submit **smoke-1**
 - 2026-12-24 23:49 UTC: relay-gate checked **smoke-1**
 - 2026-12-24 23:48 UTC: VonHD via claude submit **smoke-1**
-- 2026-12-24 23:48 UTC: VonHD via claude claim **smoke-1**
