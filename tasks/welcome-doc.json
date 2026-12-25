@@ -33,7 +33,7 @@
  },
  "revision": 1,
  "run": "d0bc62e981fa4309ac7ada118b8b34c9",
- "seq": 8,
+ "seq": 9,
  "spec": "Add demo/docs/welcome.md only. Welcome new users to the demo library. Explain how initials(name) joins the uppercase first letter of each whitespace-separated word. Give exactly one Python prompt example, for a multi-word synthetic name: >>> initials(...) with a string literal, and the resulting quoted string on the next line.",
- "state": "reviewed"
+ "state": "merging"
 }
