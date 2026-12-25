@@ -4,13 +4,20 @@
  "attempt": 1,
  "author": "VonHD via claude",
  "commit": "3180f568a36e5f42f559567ea457fb5e03327295",
- "corrections": 0,
+ "corrections": 1,
  "evidence": {
   "commit": "3180f568a36e5f42f559567ea457fb5e03327295",
-  "ok": true,
-  "output": "......................................                                   [100%]\n38 passed in 0.44s\n",
-  "problems": [],
-  "tests": 38
+  "ok": false,
+  "output": "",
+  "problems": [
+   "rejected in review",
+   "rota.py:125-129: An absence starting on a task's last day is ignored. With one two-day task A and one eligible person P away [[1, 1]], plan assigns A on days 0\u20131. The inclusive absence requires days 2\u20133.",
+   "rota.py:49-52: A return from absence is skipped whenever any person is still occupied. With five-day x task A, two-day y task B, P skilled only in x, and Q skilled only in y and away [[0, 0]], B starts on day 5 instead of day 1.",
+   "rota.py:42-43: Workload counts tasks instead of days. In input order, A takes three days and needs x, B takes one day and needs y, and C takes one day, needs x and waits for A. With P skilled in x and Q in x and y, P gets A and Q gets B. C incorrectly goes to P on day 3, although Q has one assigned day versus P's three.",
+   "rota.py:67: late breaks ties alphabetically. With tasks Z then A, each taking two days and due on day 0, and two equally eligible people, both end on day 1. late returns [('A', 1), ('Z', 1)] instead of [('Z', 1), ('A', 1)].",
+   "rota.py:104-115: _absences sorts the caller's away list in place. Calling plan for a one-day task with an eligible person whose away list is [[4, 4], [2, 2]] changes it to [[2, 2], [4, 4]], violating the input immutability requirement. Calling chart with a nonempty result and a fresh copy of the same people also mutates the list."
+  ],
+  "tests": 0
  },
  "max_corrections": 2,
  "merged": null,
@@ -22,10 +29,22 @@
  ],
  "paused": null,
  "production": false,
- "review": null,
+ "review": {
+  "by": "VonHD via chatgpt-codex-connector",
+  "commit": "3180f568a36e5f42f559567ea457fb5e03327295",
+  "findings": [
+   "rota.py:125-129: An absence starting on a task's last day is ignored. With one two-day task A and one eligible person P away [[1, 1]], plan assigns A on days 0\u20131. The inclusive absence requires days 2\u20133.",
+   "rota.py:49-52: A return from absence is skipped whenever any person is still occupied. With five-day x task A, two-day y task B, P skilled only in x, and Q skilled only in y and away [[0, 0]], B starts on day 5 instead of day 1.",
+   "rota.py:42-43: Workload counts tasks instead of days. In input order, A takes three days and needs x, B takes one day and needs y, and C takes one day, needs x and waits for A. With P skilled in x and Q in x and y, P gets A and Q gets B. C incorrectly goes to P on day 3, although Q has one assigned day versus P's three.",
+   "rota.py:67: late breaks ties alphabetically. With tasks Z then A, each taking two days and due on day 0, and two equally eligible people, both end on day 1. late returns [('A', 1), ('Z', 1)] instead of [('Z', 1), ('A', 1)].",
+   "rota.py:104-115: _absences sorts the caller's away list in place. Calling plan for a one-day task with an eligible person whose away list is [[4, 4], [2, 2]] changes it to [[2, 2], [4, 4]], violating the input immutability requirement. Calling chart with a nonempty result and a fresh copy of the same people also mutates the list."
+  ],
+  "provider": "openai",
+  "verdict": "reject"
+ },
  "revision": 0,
  "run": "f7ebaa76ab214899b824c40560902adf",
- "seq": 4,
+ "seq": 5,
  "spec": "Add `demo/src/teamplan/rota.py`, using only the Python standard library, with three functions. Days are whole numbers counted from 0.\n\n**plan(tasks, people)** decides who does what, and when.\n\n- A task is a dict: `name`, `days` (a whole number, 1 or more), `skill`, and optionally `after` (a list of task names) and `due` (a day number, 0 or more, or None).\n- A person is a dict: `name`, `skills` (a list), and optionally `away` (a list of `[first, last]` pairs of days, both included). Pairs may overlap and come in any order.\n- Go through the days in order from day 0. On each day, look at the tasks that have not started and whose `after` tasks have all ended on an earlier day. Take them in this order: smallest `due` first, tasks without a `due` last, ties in the order given.\n- For each of those tasks, the people who can take it are those who have the skill, are not on another task that day, and are not away on any day from the start of the task to its end. Choose the one with the fewest days of work given so far, ties in the order given. If nobody can take it that day, leave it for a later day and go on to the next task.\n- A task runs without a break: started on day `s`, it ends on day `s + days - 1`. The person is free again the day after.\n- Return a list of dicts with `task`, `person`, `start` and `end`, sorted by `start`, ties in the order the tasks were given.\n- Raise `ValueError` for: two tasks or two people with the same name; `days` that is not a whole number of 1 or more; `due` that is not None or a whole number of 0 or more; an `away` pair that is not two whole numbers with 0 <= first <= last; an `after` name that is not a task; tasks that wait on each other in a circle, or on themselves; a skill that nobody has. `True` and `False` are not whole numbers.\n- Do not change the arguments. A long absence must not make it slow: planning around an `away` pair of `[0, 1000000000]` takes well under a second.\n\n**late(result, tasks)** returns a list of `(name, days_late)` for tasks that end after their `due`, most days late first, ties in the order the tasks were given. `result` is what `plan` returned.\n\n**chart(result, people)** returns text with one line per person, in the order given, joined by newlines, with no newline at the end.\n\n- Each line is the name, padded with spaces on the right to the longest name, then one space, then one character for each day from 0 to the last `end` in `result`.\n- The character is the first character of the task's name on days the person works, `-` on days they are away, and `.` otherwise.\n- If `result` is empty, each line is only the name, without padding or a trailing space. If there are no people, return an empty string.\n\nAdd tests for it in demo/tests/test_rota.py.",
- "state": "checked"
+ "state": "failed"
 }
