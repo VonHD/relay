@@ -10,7 +10,13 @@
  "author": "VonHD via claude",
  "commit": "2260f4552a3d317c9d12da19b8bb3bb338a2ed8b",
  "corrections": 2,
- "evidence": null,
+ "evidence": {
+  "commit": "2260f4552a3d317c9d12da19b8bb3bb338a2ed8b",
+  "ok": true,
+  "output": "..                                                                       [100%]\n2 passed in 0.01s\n",
+  "problems": [],
+  "tests": 2
+ },
  "max_corrections": 2,
  "merged": null,
  "min_tests": 1,
@@ -23,8 +29,8 @@
  "review": null,
  "revision": 0,
  "run": "b03577eddb004caba039a6d6836f16f8",
- "seq": 11,
+ "seq": 12,
  "slanted": null,
  "spec": "Add `tools/spans.py` with one function, `minutes(start, end)`. Both arguments are ISO 8601 texts with a UTC offset, such as `2026-12-25T01:15:00+00:00`. It returns the whole minutes from start to end, rounded down, as an int.\n\n- The two offsets may differ.\n- If end is before start, raise ValueError.\n- Only the standard library. Change no other file.",
- "state": "checking"
+ "state": "checked"
 }
