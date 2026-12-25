@@ -1,0 +1,15 @@
+# Test only: does Codex answer a request written by the workflow's own account?
+name: Ask for a review
+on:
+  push:
+    branches: [test/ask]
+permissions:
+  pull-requests: write
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/7/comments" -f body='@codex review'
