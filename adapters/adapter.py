@@ -15,6 +15,7 @@ SAFE_ENV = ("HOME", "PATH", "LANG", "LC_ALL", "TERM", "TMPDIR", "CODEX_HOME", "C
             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
             "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP", "PATHEXT", "COMSPEC")
 STOP_GRACE_S = 15
+WINDOWS = os.name == "nt"
 EVIDENCE_LIMIT = 20000
 
 
@@ -23,6 +24,25 @@ class Stop(Exception):
     def __init__(self, status, summary):
         super().__init__(summary)
         self.status, self.summary = status, summary
+
+
+def interrupt(child):
+    """Asks the agent to stop. Windows has no such signal for another program, so there it is ended at once."""
+    if WINDOWS:
+        end_tree(child)
+    else:
+        child.send_signal(signal.SIGINT)
+
+
+def end_tree(child):
+    """Ends the agent and what it started. On Windows this misses programs whose parent has already ended."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True)
+        return
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 # --- Providers ---------------------------------------------------------------
@@ -117,8 +137,11 @@ class Antigravity:
     @staticmethod
     def command(review, workdir, resume):
         # "plan" alone still lets a reviewer write files (tested on 1.6.4). Deny rules win over any allow rule.
-        mode = ["--mode", "plan", "--settings", json.dumps({"permissions": {"deny": [
-            "write_file(*)", "edit_file(*)", "command(*)"]}})] if review else ["--mode", "accept-edits"]
+        # Bought credits stay off for this run, whatever the user's saved settings say.
+        settings = {"useG1Credits": False}
+        if review:
+            settings["permissions"] = {"deny": ["write_file(*)", "edit_file(*)", "command(*)"]}
+        mode = ["--mode", "plan" if review else "accept-edits", "--settings", json.dumps(settings)]
         return ["--no-server", "--output-format", "json", "--sandbox"] + mode + (
             ["--conversation", resume] if resume else []) + ["-p"]
 
@@ -141,7 +164,7 @@ PROVIDERS = {"codex": Codex, "claude": Claude, "antigravity": Antigravity}
 def git(workdir, *args, ok=True):
     # Hooks are off so that nothing an agent wrote can run with the adapter's rights.
     run = subprocess.run(["git", "-C", str(workdir), "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", *args],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     if ok and run.returncode:
         raise Stop("failed", f"git {args[0]}: {run.stderr.strip()[:500]}")
     return run.stdout
@@ -209,29 +232,26 @@ def parse_verdict(text, commit):
 
 def run_agent(cmd, prompt, workdir, env, timeout, stopping):
     """Returns (stdout+stderr text, exit code, 'timeout'|'interrupted'|None)."""
-    with tempfile.TemporaryFile("w+") as given:
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as given:
         given.write(prompt)
         given.seek(0)
         child = subprocess.Popen(cmd, cwd=workdir, env=env, stdin=given, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 text=True, errors="replace", start_new_session=True)
+                                 text=True, encoding="utf-8", errors="replace", start_new_session=not WINDOWS)
     stopping["child"] = child
     if stopping["asked"]:
-        child.send_signal(signal.SIGINT)
+        interrupt(child)
     why = None
     try:
         out, _ = child.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         why = "timeout"
-        child.send_signal(signal.SIGINT)
+        interrupt(child)
         try:
             out, _ = child.communicate(timeout=STOP_GRACE_S)
         except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGKILL)
+            end_tree(child)
             out, _ = child.communicate()
-    try:
-        os.killpg(child.pid, signal.SIGKILL)  # nothing the agent started may outlive the run
-    except ProcessLookupError:
-        pass
+    end_tree(child)  # nothing the agent started may outlive the run
     return out, child.returncode, "interrupted" if stopping["asked"] else why
 
 
@@ -296,7 +316,7 @@ def main():
     parser.add_argument("result", type=pathlib.Path)
     args = parser.parse_args()
     args.result.unlink(missing_ok=True)
-    task = json.loads(args.assignment.read_text())
+    task = json.loads(args.assignment.read_text(encoding="utf-8"))
     result = {"task": task["task"], "attempt": task["attempt"], "provider": args.provider, "status": None, "session_id": None,
               "resets_at": None, "usage": None, "summary": "", "head_commit": None, "verdict": None,
               "commit": task.get("commit"), "findings": []}
@@ -306,16 +326,18 @@ def main():
     def on_signal(*_):
         stopping["asked"] = True
         if stopping["child"] and stopping["child"].poll() is None:
-            stopping["child"].send_signal(signal.SIGINT)
-            signal.alarm(STOP_GRACE_S)
+            interrupt(stopping["child"])
+            if not WINDOWS:
+                signal.alarm(STOP_GRACE_S)
 
     def on_alarm(*_):
         if stopping["child"].poll() is None:
-            os.killpg(stopping["child"].pid, signal.SIGKILL)
+            end_tree(stopping["child"])
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
-    signal.signal(signal.SIGALRM, on_alarm)
+    if not WINDOWS:
+        signal.signal(signal.SIGALRM, on_alarm)
     try:
         run(args, task, args.workdir.resolve(), result, stopping)
     except Stop as end:
