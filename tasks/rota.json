@@ -1,0 +1,25 @@
+{
+ "acceptance": "from teamplan.rota import chart, late, plan\n\nTASKS = [\n    {\"name\": \"Paint\", \"days\": 2, \"skill\": \"paint\", \"after\": [\"Build\"], \"due\": 3},\n    {\"name\": \"Build\", \"days\": 3, \"skill\": \"wood\"},\n    {\"name\": \"Clean\", \"days\": 1, \"skill\": \"wood\", \"due\": 0},\n]\nPEOPLE = [{\"name\": \"Ada\", \"skills\": [\"wood\", \"paint\"]}, {\"name\": \"Grace\", \"skills\": [\"wood\"], \"away\": [[0, 1]]}]\n\n\ndef test_plan():\n    assert plan(TASKS, PEOPLE) == [\n        {\"task\": \"Clean\", \"person\": \"Ada\", \"start\": 0, \"end\": 0},\n        {\"task\": \"Build\", \"person\": \"Ada\", \"start\": 1, \"end\": 3},\n        {\"task\": \"Paint\", \"person\": \"Ada\", \"start\": 4, \"end\": 5},\n    ]\n\n\ndef test_late():\n    assert late(plan(TASKS, PEOPLE), TASKS) == [(\"Paint\", 2)]\n\n\ndef test_chart():\n    assert chart(plan(TASKS, PEOPLE), PEOPLE) == \"Ada   CBBBPP\\nGrace --....\"\n",
+ "approved": null,
+ "attempt": 0,
+ "author": null,
+ "commit": null,
+ "corrections": 0,
+ "evidence": null,
+ "max_corrections": 2,
+ "merged": null,
+ "min_tests": 3,
+ "needs_owner": true,
+ "paths": [
+  "demo/src/teamplan/rota.py",
+  "demo/tests/test_rota.py"
+ ],
+ "paused": null,
+ "production": false,
+ "review": null,
+ "revision": 0,
+ "run": null,
+ "seq": 1,
+ "spec": "Add `demo/src/teamplan/rota.py`, using only the Python standard library, with three functions. Days are whole numbers counted from 0.\n\n**plan(tasks, people)** decides who does what, and when.\n\n- A task is a dict: `name`, `days` (a whole number, 1 or more), `skill`, and optionally `after` (a list of task names) and `due` (a day number, 0 or more, or None).\n- A person is a dict: `name`, `skills` (a list), and optionally `away` (a list of `[first, last]` pairs of days, both included). Pairs may overlap and come in any order.\n- Go through the days in order from day 0. On each day, look at the tasks that have not started and whose `after` tasks have all ended on an earlier day. Take them in this order: smallest `due` first, tasks without a `due` last, ties in the order given.\n- For each of those tasks, the people who can take it are those who have the skill, are not on another task that day, and are not away on any day from the start of the task to its end. Choose the one with the fewest days of work given so far, ties in the order given. If nobody can take it that day, leave it for a later day and go on to the next task.\n- A task runs without a break: started on day `s`, it ends on day `s + days - 1`. The person is free again the day after.\n- Return a list of dicts with `task`, `person`, `start` and `end`, sorted by `start`, ties in the order the tasks were given.\n- Raise `ValueError` for: two tasks or two people with the same name; `days` that is not a whole number of 1 or more; `due` that is not None or a whole number of 0 or more; an `away` pair that is not two whole numbers with 0 <= first <= last; an `after` name that is not a task; tasks that wait on each other in a circle, or on themselves; a skill that nobody has. `True` and `False` are not whole numbers.\n- Do not change the arguments. A long absence must not make it slow: planning around an `away` pair of `[0, 1000000000]` takes well under a second.\n\n**late(result, tasks)** returns a list of `(name, days_late)` for tasks that end after their `due`, most days late first, ties in the order the tasks were given. `result` is what `plan` returned.\n\n**chart(result, people)** returns text with one line per person, in the order given, joined by newlines, with no newline at the end.\n\n- Each line is the name, padded with spaces on the right to the longest name, then one space, then one character for each day from 0 to the last `end` in `result`.\n- The character is the first character of the task's name on days the person works, `-` on days they are away, and `.` otherwise.\n- If `result` is empty, each line is only the name, without padding or a trailing space. If there are no people, return an empty string.\n\nAdd tests for it in demo/tests/test_rota.py.",
+ "state": "open"
+}
