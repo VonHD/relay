@@ -29,6 +29,11 @@ NOTE_OPS = ("note", "confirm", "settle")
 TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel")
 
 
+def order(request):
+    """A transport's id as a number. One that is not a number says nothing about order."""
+    return int(request) if str(request).isdecimal() else 0
+
+
 class Conflict(Exception):
     pass
 
@@ -105,7 +110,7 @@ class Gate:
             # Whoever can rerun a workflow can replay an old request with its author's authority. One that
             # failed or was refused is not in the ledger, so its age is what shows that it is out of date.
             # Times are whole seconds, so the transport's increasing ids settle the order within one.
-            need(not written or not any(datetime.fromisoformat(e["at"]) > datetime.fromisoformat(written) or int(e.get("request") or 0) > int(request)
+            need(not written or not any(datetime.fromisoformat(e["at"]) > datetime.fromisoformat(written) or order(e.get("request")) > order(request)
                                         for e in events if (e["folder"], e["name"]) == (folder, name)), f"{name} changed after this was written; read it again and send a new request")
             need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             new = apply(policy, self.read(name, tip, folder), actor, op, args)

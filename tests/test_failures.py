@@ -174,3 +174,9 @@ def test_a_request_whose_run_failed_still_works_if_nothing_changed(lab):  # noqa
     github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps(TASK)))
     lost = comment("human", "/relay claim T", "claude")
     assert github.handle(lab.gate, lost)["state"] == "working"
+
+
+def test_a_request_id_that_is_not_a_number_does_not_block_the_task(lab):  # noqa: F811
+    set_accounts(lab)
+    lab.gate.do("human", "open", "T", request="c1", **TASK)
+    assert github.handle(lab.gate, comment("human", "/relay claim T", "claude"))["state"] == "working"
