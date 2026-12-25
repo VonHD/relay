@@ -43,3 +43,21 @@ def test_empty_fully_booked_and_zero_length_days():
 def test_invalid_ranges_raise_value_error(busy, start, end, minimum):
     with pytest.raises(ValueError):
         free_slots(busy, start, end, minimum)
+
+
+def test_margin_applies_before_clipping():
+    assert free_slots([(1, 4), (16, 20)], 5, 15, margin=3) == [(7, 13)]
+
+
+def test_margin_merges_intervals_and_minimum_still_applies():
+    busy = [(5, 6), (8, 9)]
+    assert free_slots(busy, 0, 13, minimum=3, margin=2) == [(0, 3)]
+
+
+def test_margin_does_not_expand_zero_length_intervals():
+    assert free_slots([(4, 4)], 0, 8, minimum=8, margin=3) == [(0, 8)]
+
+
+def test_negative_margin_raises_value_error():
+    with pytest.raises(ValueError):
+        free_slots([], 0, 8, margin=-1)
