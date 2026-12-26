@@ -1,8 +1,9 @@
 {
  "acceptance": "import pytest\nfrom teamplan.initials import initials\n\n\ndef test_each_word():\n    assert initials('  mia van\\tdam ') == 'MVD'\n\n\ndef test_hyphen_stays_in_the_word():\n    assert initials('Ann-Lee Roy') == 'AR'\n\n\ndef test_empty_name():\n    with pytest.raises(ValueError):\n        initials('  ')\n",
  "approved": null,
- "attempt": 0,
- "author": null,
+ "asked": null,
+ "attempt": 1,
+ "author": "VonHD via chatgpt-codex-connector",
  "commit": null,
  "corrections": 0,
  "evidence": null,
@@ -17,8 +18,9 @@
  "production": false,
  "review": null,
  "revision": 0,
- "run": null,
- "seq": 1,
+ "run": "1aee3a285c2a431e83421e6f3fea682e",
+ "seq": 2,
+ "slanted": null,
  "spec": "Made-up task to test whether Astra can be started from GitHub. Add `demo/src/teamplan/initials.py` with one function, `initials(name)`.\n\n- Return the first letter of each word in `name`, in upper case, joined without spaces: `initials('mia van dam')` is `'MVD'`.\n- Words are separated by any amount of whitespace, also at the start and end.\n- A hyphen does not start a new word: `initials('Ann-Lee Roy')` is `'AR'`.\n- A name without any word raises `ValueError`.\n- Only the standard library.\n\nThis task is not meant to be merged.",
- "state": "open"
+ "state": "working"
 }

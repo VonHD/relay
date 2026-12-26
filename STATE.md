@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **start-probe**: open, merges only with the owner's approval. Asked: Made-up task to test whether Astra can be started from GitHub. Add \`demo/src/teamplan/initials.py\` with one function, \`initials(name)\`. - Return the first letter of each word in \`name\`, in upper case, joined without spaces: \`initials('mia van dam')\` is \`'MVD'\`. - Words are separated by any amount of whitespace, also at the start and end. - A hyphen does not start a new word: \`initials('…
+- **start-probe**: working, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Made-up task to test whether Astra can be started from GitHub. Add \`demo/src/teamplan/initials.py\` with one function, \`initials(name)\`. - Return the first letter of each word in \`name\`, in upper case, joined without spaces: \`initials('mia van dam')\` is \`'MVD'\`. - Words are separated by any amount of whitespace, also at the start and end. - A hyphen does not start a new word: \`initials('…
 
 ## Open questions
 
@@ -30,6 +30,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-26 12:08 UTC: VonHD via chatgpt-codex-connector claim **start-probe**
 - 2026-12-26 11:59 UTC: VonHD via claude open **start-probe**
 - 2026-12-26 00:15 UTC: relay-gate merged **task-report**
 - 2026-12-26 00:15 UTC: relay-gate merge **task-report**
@@ -49,4 +50,3 @@ None.
 - 2026-12-25 06:51 UTC: VonHD via claude cancel **loop-check**
 - 2026-12-25 06:51 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:50 UTC: chatgpt-codex-connector\[bot\] review **loop-check**
-- 2026-12-25 06:49 UTC: relay-gate asked **loop-check**
