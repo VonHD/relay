@@ -4,7 +4,7 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-- **task-report**: approve commit `9ebbae0`, reviewed by VonHD via claude. Reply `/relay approve task-report 9ebbae0`
+None.
 
 ## Work in progress
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-26 00:15 UTC: VonHD approve **task-report**
 - 2026-12-26 00:11 UTC: VonHD via claude review **task-report**
 - 2026-12-26 00:08 UTC: relay-gate checked **task-report**
 - 2026-12-26 00:07 UTC: VonHD via chatgpt-codex-connector submit **task-report**
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 06:48 UTC: relay-gate checked **loop-check**
 - 2026-12-25 06:48 UTC: VonHD via claude submit **loop-check**
 - 2026-12-25 06:48 UTC: VonHD via claude suspend **failover-probe** (Usage limit (simulated for the failover test). Adding up works; negative values are not checked yet.)
-- 2026-12-25 06:48 UTC: VonHD via claude claim **failover-probe**
