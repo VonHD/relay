@@ -1,8 +1,9 @@
 {
  "acceptance": "import runpy\nfrom datetime import datetime, timezone\n\nreport = runpy.run_path(\"tools/report.py\")[\"report\"]\nnow = datetime(2026, 1, 2, tzinfo=timezone.utc)\n\n\ndef event(name, actor, op, at, state=\"working\", folder=\"tasks\"):\n    return dict(folder=folder, name=name, at=at, actor=actor, op=op, state=state, attempt=1)\n\n\ndef test_elapsed_and_owner():\n    events = [\n        event(\"one\", \"owner\", \"open\", \"2026-01-01T03:00:00+03:00\"),\n        event(\"one\", \"owner via app\", \"claim\", \"2026-01-01T00:03:00Z\"),\n        event(\"one\", \"owner\", \"approve\", \"2026-01-01T00:04:00Z\"),\n        event(\"one\", \"gate\", \"merged\", \"2026-01-01T00:05:01Z\", \"merged\"),\n    ]\n    [row] = report(events, {\"owner\"}, now)\n    assert row[\"seconds\"] == 301 and row[\"interventions\"] == 1\n    assert row[\"events\"] == events\n\n\ndef test_open_cancelled_and_notes():\n    rows = report([\n        event(\"a\", \"agent\", \"open\", \"2026-01-01T00:00:00Z\"),\n        event(\"b\", \"agent\", \"open\", \"2026-01-01T00:00:00Z\"),\n        event(\"a\", \"owner\", \"cancel\", \"2026-01-01T00:01:00Z\", \"cancelled\"),\n        event(\"memo\", \"owner\", \"note\", \"2026-01-01T00:02:00Z\", folder=\"notes\"),\n    ], {\"owner\"}, now)\n    assert {r[\"name\"]: (r[\"seconds\"], r[\"interventions\"]) for r in rows} == {\"a\": (60, 1), \"b\": (86400, 0)}\n\n\ndef test_empty():\n    assert report([], {\"owner\"}, now) == []\n",
  "approved": null,
- "attempt": 0,
- "author": null,
+ "asked": null,
+ "attempt": 1,
+ "author": "VonHD via chatgpt-codex-connector",
  "commit": null,
  "corrections": 0,
  "evidence": null,
@@ -18,8 +19,9 @@
  "production": false,
  "review": null,
  "revision": 0,
- "run": null,
- "seq": 1,
+ "run": "8456fbb6820d4329b7e50209b6bf3d1e",
+ "seq": 2,
+ "slanted": null,
  "spec": "Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows with name, seconds, interventions, events. No gate changes.",
- "state": "open"
+ "state": "working"
 }
