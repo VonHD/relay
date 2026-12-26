@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **task-report**: reviewed, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows…
+- **task-report**: merging, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows…
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-26 00:15 UTC: relay-gate merge **task-report**
 - 2026-12-26 00:15 UTC: VonHD approve **task-report**
 - 2026-12-26 00:11 UTC: VonHD via claude review **task-report**
 - 2026-12-26 00:08 UTC: relay-gate checked **task-report**
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 06:49 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:48 UTC: relay-gate checked **loop-check**
 - 2026-12-25 06:48 UTC: VonHD via claude submit **loop-check**
-- 2026-12-25 06:48 UTC: VonHD via claude suspend **failover-probe** (Usage limit (simulated for the failover test). Adding up works; negative values are not checked yet.)

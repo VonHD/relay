@@ -35,8 +35,8 @@
  },
  "revision": 0,
  "run": "8456fbb6820d4329b7e50209b6bf3d1e",
- "seq": 6,
+ "seq": 7,
  "slanted": null,
  "spec": "Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows with name, seconds, interventions, events. No gate changes.",
- "state": "reviewed"
+ "state": "merging"
 }
