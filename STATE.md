@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **task-report**: merging, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows…
+None.
 
 ## Open questions
 
@@ -25,10 +25,12 @@ None.
 ## Verified results
 
 - **smoke-1**: merged as `6937108`, written by VonHD via claude, reviewed by VonHD via chatgpt-codex-connector, 3 tests passed
+- **task-report**: merged as `9ebbae0`, written by VonHD via chatgpt-codex-connector, reviewed by VonHD via claude, 4 tests passed
 - **welcome-doc**: merged as `73a3bca`, written by VonHD via claude, reviewed by VonHD via chatgpt-codex-connector, 3 tests passed
 
 ## Last 20 events
 
+- 2026-12-26 00:15 UTC: relay-gate merged **task-report**
 - 2026-12-26 00:15 UTC: relay-gate merge **task-report**
 - 2026-12-26 00:15 UTC: VonHD approve **task-report**
 - 2026-12-26 00:11 UTC: VonHD via claude review **task-report**
@@ -48,4 +50,3 @@ None.
 - 2026-12-25 06:50 UTC: chatgpt-codex-connector\[bot\] review **loop-check**
 - 2026-12-25 06:49 UTC: relay-gate asked **loop-check**
 - 2026-12-25 06:48 UTC: relay-gate checked **loop-check**
-- 2026-12-25 06:48 UTC: VonHD via claude submit **loop-check**
