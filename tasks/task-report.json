@@ -6,7 +6,13 @@
  "author": "VonHD via chatgpt-codex-connector",
  "commit": "9ebbae09bbc4d90574b721bd2bd28006c1745c41",
  "corrections": 0,
- "evidence": null,
+ "evidence": {
+  "commit": "9ebbae09bbc4d90574b721bd2bd28006c1745c41",
+  "ok": true,
+  "output": "....                                                                     [100%]\n4 passed in 0.02s\n",
+  "problems": [],
+  "tests": 4
+ },
  "max_corrections": 2,
  "merged": null,
  "min_tests": 3,
@@ -20,8 +26,8 @@
  "review": null,
  "revision": 0,
  "run": "8456fbb6820d4329b7e50209b6bf3d1e",
- "seq": 3,
+ "seq": 4,
  "slanted": null,
  "spec": "Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows with name, seconds, interventions, events. No gate changes.",
- "state": "checking"
+ "state": "checked"
 }
