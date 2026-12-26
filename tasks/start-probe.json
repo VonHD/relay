@@ -31,8 +31,8 @@
  },
  "revision": 0,
  "run": "1aee3a285c2a431e83421e6f3fea682e",
- "seq": 5,
+ "seq": 6,
  "slanted": null,
  "spec": "Made-up task to test whether Astra can be started from GitHub. Add `demo/src/teamplan/initials.py` with one function, `initials(name)`.\n\n- Return the first letter of each word in `name`, in upper case, joined without spaces: `initials('mia van dam')` is `'MVD'`.\n- Words are separated by any amount of whitespace, also at the start and end.\n- A hyphen does not start a new word: `initials('Ann-Lee Roy')` is `'AR'`.\n- A name without any word raises `ValueError`.\n- Only the standard library.\n\nThis task is not meant to be merged.",
- "state": "reviewed"
+ "state": "cancelled"
 }
