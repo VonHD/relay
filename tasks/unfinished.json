@@ -1,8 +1,9 @@
 {
  "acceptance": "import runpy\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\n\nunfinished = runpy.run_path(\"tools/unfinished.py\")[\"unfinished\"]\nnow = datetime(2026, 1, 1, 1, tzinfo=timezone.utc)\n\n\ndef task(state, author=None, attempt=0, paused=None):\n    return dict(state=state, author=author, attempt=attempt, paused=paused)\n\n\ndef event(name, at, folder=\"tasks\"):\n    return dict(folder=folder, name=name, at=at)\n\n\ndef test_who_holds_what_and_where():\n    tasks = {\"a\": task(\"working\", \"x\", 1, {\"why\": \"limit\", \"until\": None}), \"b\": task(\"open\"), \"c\": task(\"merged\", \"x\", 1), \"d\": task(\"cancelled\")}\n    events = [event(n, \"2026-01-01T00:00:00Z\") for n in \"abcd\"] + [event(\"a\", \"2026-01-01T00:50:00Z\", \"notes\")]\n    branches = {\"relay/a/a1\": {\"commit\": \"abc\", \"at\": \"2026-01-01T02:30:00+02:00\"}}\n    before = deepcopy((tasks, events, branches))\n    assert unfinished(tasks, events, branches, now) == [\n        dict(name=\"b\", state=\"open\", holder=None, branch=None, pushed=None, idle=3600, paused=None),\n        dict(name=\"a\", state=\"working\", holder=\"x\", branch=\"relay/a/a1\", pushed=\"abc\", idle=1800, paused={\"why\": \"limit\", \"until\": None}),\n    ]\n    assert (tasks, events, branches) == before\n\n\ndef test_earlier_work_stays_visible_after_a_takeover():\n    [row] = unfinished({\"a\": task(\"open\", None, 2)}, [event(\"a\", \"2026-01-01T00:59:00Z\")], {\"relay/a/a2\": {\"commit\": \"def\", \"at\": \"2026-01-01T00:10:00Z\"}}, now)\n    assert (row[\"holder\"], row[\"branch\"], row[\"pushed\"], row[\"idle\"]) == (None, \"relay/a/a2\", \"def\", 60)\n\n\ndef test_same_idle_time_sorts_by_name():\n    events = [event(\"b\", \"2026-01-01T00:00:00Z\"), event(\"a\", \"2026-01-01T00:00:00Z\")]\n    assert [r[\"name\"] for r in unfinished({\"b\": task(\"open\"), \"a\": task(\"open\")}, events, {}, now)] == [\"a\", \"b\"]\n",
  "approved": null,
- "attempt": 0,
- "author": null,
+ "asked": null,
+ "attempt": 1,
+ "author": "VonHD via claude",
  "commit": null,
  "corrections": 0,
  "evidence": null,
@@ -18,8 +19,9 @@
  "production": false,
  "review": null,
  "revision": 0,
- "run": null,
- "seq": 1,
+ "run": "dc3f76301af244218de42034152b9933",
+ "seq": 2,
+ "slanted": null,
  "spec": "Add `tools/unfinished.py`: a read-only overview for whoever continues work that another worker left unfinished.\n\nProvide `unfinished(tasks, events, branches, now)`:\n- `tasks` maps a task name to its ledger file's content. `events` is the ledger history in order, like `tools/report.py` uses. `branches` maps a branch name to `{\"commit\": ..., \"at\": ISO time}` for its latest pushed commit. `now` is a datetime with a time zone.\n- Return one dict per task that is not merged or cancelled: `name`, `state`, `holder` (the task's `author`, or None), `branch` (the current attempt's branch, or None before the first claim), `pushed` (that branch's latest commit, or None), `idle` (whole seconds since the task's last ledger event or that latest push, whichever is later) and `paused` (the task's `paused` value).\n- After a takeover the task has no holder, but the branch of the last attempt must still be shown, because the earlier work is there.\n- Notes in the history are not tasks. Longest idle first, then by name. Do not change the caller's data.\n\n`python3 -m tools.unfinished` prints this as Markdown from the fetched ledger and remote branches, and says that a long silence never means the holder gave the task up. Describe it in `tools/README.md`. No gate changes, only the standard library.",
- "state": "open"
+ "state": "working"
 }
