@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **task-report**: working, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows…
+- **task-report**: checking, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add a read-only Markdown task report and usage docs under tools. Use Relay ledger history to show each task's state, wall time from open to merge/cancellation or now, chronological actors and actions across attempts, and count direct human owner actions after opening using exact policy identities. Exclude notes. Explain timing and counting limits. Provide report(events, owners, now) returning rows…
 
 ## Open questions
 
@@ -29,6 +29,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-26 00:07 UTC: VonHD via chatgpt-codex-connector submit **task-report**
 - 2026-12-26 00:06 UTC: VonHD via chatgpt-codex-connector claim **task-report**
 - 2026-12-26 00:06 UTC: VonHD via chatgpt-codex-connector open **task-report**
 - 2026-12-25 23:25 UTC: VonHD via claude cancel **failover-probe** (The failover test is finished. This task was never meant to be merged.)
@@ -48,4 +49,3 @@ None.
 - 2026-12-25 06:48 UTC: VonHD via claude claim **failover-probe**
 - 2026-12-25 06:47 UTC: chatgpt-codex-connector\[bot\] review **loop-check**
 - 2026-12-25 06:47 UTC: VonHD via claude open **failover-probe**
-- 2026-12-25 06:45 UTC: relay-gate asked **loop-check**
