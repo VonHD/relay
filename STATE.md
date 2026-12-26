@@ -4,11 +4,11 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-None.
+- **start-probe**: approve commit `edd0a07`, reviewed by VonHD via claude. Reply `/relay approve start-probe edd0a07`
 
 ## Work in progress
 
-- **start-probe**: checked, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Made-up task to test whether Astra can be started from GitHub. Add \`demo/src/teamplan/initials.py\` with one function, \`initials(name)\`. - Return the first letter of each word in \`name\`, in upper case, joined without spaces: \`initials('mia van dam')\` is \`'MVD'\`. - Words are separated by any amount of whitespace, also at the start and end. - A hyphen does not start a new word: \`initials('…
+- **start-probe**: reviewed, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Made-up task to test whether Astra can be started from GitHub. Add \`demo/src/teamplan/initials.py\` with one function, \`initials(name)\`. - Return the first letter of each word in \`name\`, in upper case, joined without spaces: \`initials('mia van dam')\` is \`'MVD'\`. - Words are separated by any amount of whitespace, also at the start and end. - A hyphen does not start a new word: \`initials('…
 
 ## Open questions
 
@@ -30,6 +30,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-26 12:11 UTC: VonHD via claude review **start-probe**
 - 2026-12-26 12:10 UTC: relay-gate checked **start-probe**
 - 2026-12-26 12:09 UTC: VonHD via chatgpt-codex-connector submit **start-probe**
 - 2026-12-26 12:08 UTC: VonHD via chatgpt-codex-connector claim **start-probe**
@@ -49,4 +50,3 @@ None.
 - 2026-12-25 23:12 UTC: VonHD via chatgpt-codex-connector claim **failover-probe**
 - 2026-12-25 23:11 UTC: VonHD via chatgpt-codex-connector revise **failover-probe** (Support individual limits with the normal limit as fallback.)
 - 2026-12-25 23:11 UTC: VonHD via chatgpt-codex-connector takeover **failover-probe** (Continue the paused failover test with a new worker at the owner's request.)
-- 2026-12-25 06:51 UTC: VonHD via claude cancel **loop-check**
