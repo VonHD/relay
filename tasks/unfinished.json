@@ -17,7 +17,7 @@
   "tests": 4
  },
  "max_corrections": 2,
- "merged": null,
+ "merged": "019dc11c3a2f2504e70f00beec0fd19a346a39ab",
  "min_tests": 3,
  "needs_owner": true,
  "paths": [
@@ -35,8 +35,8 @@
  },
  "revision": 0,
  "run": "19b43b6b04d34662a3f9e2b2f53ef401",
- "seq": 9,
+ "seq": 10,
  "slanted": null,
  "spec": "Add `tools/unfinished.py`: a read-only overview for whoever continues work that another worker left unfinished.\n\nProvide `unfinished(tasks, events, branches, now)`:\n- `tasks` maps a task name to its ledger file's content. `events` is the ledger history in order, like `tools/report.py` uses. `branches` maps a branch name to `{\"commit\": ..., \"at\": ISO time}` for its latest pushed commit. `now` is a datetime with a time zone.\n- Return one dict per task that is not merged or cancelled: `name`, `state`, `holder` (the task's `author`, or None), `branch` (the current attempt's branch, or None before the first claim), `pushed` (that branch's latest commit, or None), `idle` (whole seconds since the task's last ledger event or that latest push, whichever is later) and `paused` (the task's `paused` value).\n- After a takeover the task has no holder, but the branch of the last attempt must still be shown, because the earlier work is there.\n- Notes in the history are not tasks. Longest idle first, then by name. Do not change the caller's data.\n\n`python3 -m tools.unfinished` prints this as Markdown from the fetched ledger and remote branches, and says that a long silence never means the holder gave the task up. Describe it in `tools/README.md`. No gate changes, only the standard library.",
- "state": "merging"
+ "state": "merged"
 }
