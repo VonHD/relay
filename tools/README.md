@@ -21,3 +21,20 @@ Each recorded action after opening by an exact human owner identity in the
 checked-out policy counts once. Approvals count. Agent actions on the owner's
 behalf, rejected requests that never reached the ledger, notes and conversations
 outside Relay don't count. A zero means no direct owner actions were recorded.
+
+## Unfinished tasks
+
+From the root of a full clone, refresh the ledger and attempt branches, then
+print the read-only Markdown overview.
+
+```sh
+git fetch --prune origin '+refs/heads/relay-ledger:refs/remotes/origin/relay-ledger' '+refs/heads/relay/*:refs/remotes/origin/relay/*'
+python3 -m tools.unfinished
+```
+
+The longest idle tasks come first, with ties sorted by name. Idle seconds
+run from the later of the last task event and the fetched branch tip's
+committer time. Git does not record the actual push time in a clone.
+After takeover, the previous attempt's branch stays visible until the next
+claim. Check the holder and pause details before continuing. Silence never
+releases a claim.
