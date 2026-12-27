@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **next-step**: checked, attempt 2 held by VonHD via claude, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
+- **next-step**: checking, attempt 2 held by VonHD via claude, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
 
 ## Open questions
 
@@ -31,6 +31,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-27 20:58 UTC: VonHD via claude submit **next-step**
 - 2026-12-27 20:13 UTC: relay-gate checked **next-step**
 - 2026-12-27 20:12 UTC: VonHD via claude submit **next-step**
 - 2026-12-27 20:12 UTC: VonHD via claude claim **next-step**
@@ -50,4 +51,3 @@ None.
 - 2026-12-26 12:19 UTC: VonHD via claude claim **unfinished**
 - 2026-12-26 12:19 UTC: VonHD via claude open **unfinished**
 - 2026-12-26 12:11 UTC: VonHD via claude cancel **start-probe** (The trial is finished. This task was never meant to be merged.)
-- 2026-12-26 12:11 UTC: VonHD via claude review **start-probe**
