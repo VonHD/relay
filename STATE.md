@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-None.
+- **next-step**: open, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
 
 ## Open questions
 
@@ -31,6 +31,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-27 20:03 UTC: VonHD via claude open **next-step**
 - 2026-12-27 20:01 UTC: relay-gate merged **unfinished**
 - 2026-12-27 20:01 UTC: relay-gate merge **unfinished**
 - 2026-12-27 20:01 UTC: VonHD approve **unfinished**
@@ -50,4 +51,3 @@ None.
 - 2026-12-26 00:15 UTC: relay-gate merged **task-report**
 - 2026-12-26 00:15 UTC: relay-gate merge **task-report**
 - 2026-12-26 00:15 UTC: VonHD approve **task-report**
-- 2026-12-26 00:11 UTC: VonHD via claude review **task-report**
