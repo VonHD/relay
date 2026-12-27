@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **next-step**: checking, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
+- **next-step**: checked, attempt 1 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
 
 ## Open questions
 
@@ -31,6 +31,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-27 20:06 UTC: relay-gate checked **next-step**
 - 2026-12-27 20:06 UTC: VonHD via chatgpt-codex-connector submit **next-step**
 - 2026-12-27 20:05 UTC: VonHD via chatgpt-codex-connector claim **next-step**
 - 2026-12-27 20:03 UTC: VonHD via claude open **next-step**
@@ -50,4 +51,3 @@ None.
 - 2026-12-26 12:09 UTC: VonHD via chatgpt-codex-connector submit **start-probe**
 - 2026-12-26 12:08 UTC: VonHD via chatgpt-codex-connector claim **start-probe**
 - 2026-12-26 11:59 UTC: VonHD via claude open **start-probe**
-- 2026-12-26 00:15 UTC: relay-gate merged **task-report**
