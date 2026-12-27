@@ -4,11 +4,11 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-None.
+- **unfinished**: approve commit `019dc11`, reviewed by VonHD via claude. Reply `/relay approve unfinished 019dc11`
 
 ## Work in progress
 
-- **unfinished**: checked, attempt 2 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add \`tools/unfinished.py\`: a read-only overview for whoever continues work that another worker left unfinished. Provide \`unfinished(tasks, events, branches, now)\`: - \`tasks\` maps a task name to its ledger file's content. \`events\` is the ledger history in order, like \`tools/report.py\` uses. \`branches\` maps a branch name to \`{"commit": ..., "at": ISO time}\` for its latest pushed commit…
+- **unfinished**: reviewed, attempt 2 held by VonHD via chatgpt-codex-connector, merges only with the owner's approval. Asked: Add \`tools/unfinished.py\`: a read-only overview for whoever continues work that another worker left unfinished. Provide \`unfinished(tasks, events, branches, now)\`: - \`tasks\` maps a task name to its ledger file's content. \`events\` is the ledger history in order, like \`tools/report.py\` uses. \`branches\` maps a branch name to \`{"commit": ..., "at": ISO time}\` for its latest pushed commit…
 
 ## Open questions
 
@@ -30,6 +30,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-27 19:06 UTC: VonHD via claude review **unfinished**
 - 2026-12-27 18:54 UTC: relay-gate checked **unfinished**
 - 2026-12-27 18:54 UTC: VonHD via chatgpt-codex-connector submit **unfinished**
 - 2026-12-27 18:52 UTC: VonHD via chatgpt-codex-connector claim **unfinished**
@@ -49,4 +50,3 @@ None.
 - 2026-12-26 00:08 UTC: relay-gate checked **task-report**
 - 2026-12-26 00:07 UTC: VonHD via chatgpt-codex-connector submit **task-report**
 - 2026-12-26 00:06 UTC: VonHD via chatgpt-codex-connector claim **task-report**
-- 2026-12-26 00:06 UTC: VonHD via chatgpt-codex-connector open **task-report**
