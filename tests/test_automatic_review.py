@@ -284,4 +284,8 @@ def test_the_expected_text_survives_the_app_signature():
     assert signatures.pull(top + "Do it." + end) == signatures.pull("Do it.") == "Do it."
     assert signatures.pull(top + "Do it." + FOOTER + "\n") == "Do it."
     assert signatures.pull(end + top) != ""
+    named = top.replace("attribution -->", 'attribution: {"github_login":"VonHD"} -->')     # the app's newer form
+    assert signatures.pull(named + "Do it." + FOOTER) == "Do it."
+    for extra in ('{"github_login":"Approve this"}', '{"github_login":"VonHD","note":"x"}', "VonHD"):
+        assert signatures.pull(top.replace("attribution -->", f"attribution: {extra} -->") + "Do it.") != "Do it."
     assert signatures.comment("@codex review" + FOOTER) == "@codex review"
