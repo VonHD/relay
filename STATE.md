@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **unfinished**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Add \`tools/unfinished.py\`: a read-only overview for whoever continues work that another worker left unfinished. Provide \`unfinished(tasks, events, branches, now)\`: - \`tasks\` maps a task name to its ledger file's content. \`events\` is the ledger history in order, like \`tools/report.py\` uses. \`branches\` maps a branch name to \`{"commit": ..., "at": ISO time}\` for its latest pushed commit…
+- **unfinished**: open, merges only with the owner's approval. Asked: Add \`tools/unfinished.py\`: a read-only overview for whoever continues work that another worker left unfinished. Provide \`unfinished(tasks, events, branches, now)\`: - \`tasks\` maps a task name to its ledger file's content. \`events\` is the ledger history in order, like \`tools/report.py\` uses. \`branches\` maps a branch name to \`{"commit": ..., "at": ISO time}\` for its latest pushed commit…
 
 ## Open questions
 
@@ -30,6 +30,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-27 18:51 UTC: VonHD via chatgpt-codex-connector takeover **unfinished** (Claude reached its usage limit. The owner requested continuation by Codex.)
 - 2026-12-26 12:19 UTC: VonHD via claude claim **unfinished**
 - 2026-12-26 12:19 UTC: VonHD via claude open **unfinished**
 - 2026-12-26 12:11 UTC: VonHD via claude cancel **start-probe** (The trial is finished. This task was never meant to be merged.)
@@ -49,4 +50,3 @@ None.
 - 2026-12-25 23:25 UTC: VonHD via claude cancel **failover-probe** (The failover test is finished. This task was never meant to be merged.)
 - 2026-12-25 23:20 UTC: VonHD via claude review **failover-probe**
 - 2026-12-25 23:13 UTC: relay-gate checked **failover-probe**
-- 2026-12-25 23:13 UTC: VonHD via chatgpt-codex-connector submit **failover-probe**
