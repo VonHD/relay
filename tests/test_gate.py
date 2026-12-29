@@ -81,7 +81,7 @@ class Lab:
         seed = self.tmp / "seed"
         p = json.loads((seed / "relay/policy.json").read_text())
         for k, v in changes.items():
-            p[k] = {**p[k], **v} if isinstance(v, dict) else v
+            p[k] = {**(p.get(k) or {}), **v} if isinstance(v, dict) else v
         (seed / "relay/policy.json").write_text(json.dumps(p))
         self.commit(seed)
         sh("git", "push", "-q", self.origin, "main", cwd=seed)

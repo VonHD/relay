@@ -15,7 +15,7 @@ p = argparse.ArgumentParser(prog="relay", description=__doc__, formatter_class=a
 p.add_argument("--remote", required=True)
 p.add_argument("--dir", default=str(Path.home() / ".cache/relay-gate"))
 p.add_argument("--actor", default="")
-p.add_argument("op", help="open claim resume suspend revise submit review approve takeover cancel note confirm settle | catchup advance status history review-assignment pull-text")
+p.add_argument("op", help="open claim resume suspend revise submit review approve takeover cancel note confirm settle delegate revoke undo undo-all adopt | catchup advance status history review-assignment pull-text")
 p.add_argument("task", nargs="?")
 p.add_argument("args", nargs="?", default="{}")
 a = p.parse_args()

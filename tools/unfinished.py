@@ -13,7 +13,7 @@ def unfinished(tasks, events, branches, now):
     last = {e["name"]: timestamp(e["at"]) for e in events if e["folder"] == "tasks"}
     rows = []
     for name, task in tasks.items():
-        if task["state"] in ("merged", "cancelled"):
+        if task["state"] in ("merged", "cancelled", "undone"):
             continue
         branch = f'relay/{name}/a{task["attempt"]}' if task["attempt"] else None
         pushed = branches.get(branch)

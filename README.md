@@ -9,7 +9,7 @@ A small gate for work done by AI agents from different providers. It decides wha
 - One worker holds a task at a time. Silence never ends a claim; an authorized takeover does.
 - The gate runs the checks itself, on the exact commit, with tests the author cannot weaken.
 - Corrections are limited. After the limit, only the owner can reopen a task.
-- A reviewer from another provider must accept that commit. The owner must also approve it where the task or the path needs it.
+- A reviewer from another provider must accept that commit. The owner must also approve it, unless the owner has delegated that for a while.
 - Only the gate changes `main` and the ledger.
 
 It does not make tests unforgeable: hostile code under test can fake a report. That is why review is required as well.
@@ -39,6 +39,24 @@ So a slanted request spoils the whole attempt, even if it is deleted afterwards,
 Not covered: a slanted request written as a remark on a line of code, or on a branch that is later renamed to the task's. A coordinator agent that is also the author could try either, which is why the owner's approval stays.
 
 A clean automatic review means no findings. It is not the owner's approval, which is asked for separately.
+
+## While the owner is away
+
+The owner can let reviewed work merge without waiting, for a limited time. One comment on the control issue:
+
+    /relay delegate friday-night
+    {"hours": 10, "merges": 5, "paths": ["tools/"], "automatic_review": true}
+
+- It replaces only the owner's approval. The gate's checks, the task's scope, the correction limit and a review by another provider all stay.
+- It ends by itself. The time counts from when the owner wrote the comment. The owner or a coordinator can end it sooner with `/relay revoke friday-night`. Nobody can extend it or use its name again.
+- `policy.json` holds the most it can ever cover: 24 hours, 10 merges, `demo/` and `tools/`. The gate, the workflows, files that steer agents, the owner's paths, production work and any task marked `needs_owner` always wait for the owner.
+- `automatic_review` says whether a clean result from an automatic reviewer is enough. That is weaker than a review by an agent, because an author who tries can influence how it was asked for (see above).
+- Every such merge is recorded with the delegation's name and never as the owner's approval. `STATE.md` lists them.
+- `/relay undo TASK` takes one merge out again, and `/relay undo-all friday-night` ends the delegation and takes out all of them. Both add new commits, only the owner can use them, and they refuse where later work changed the same lines. Tests are not run again on the result.
+
+## Changing the gate
+
+`/relay adopt 12 <full commit id>`, from the owner only, puts that exact commit of pull request 12 on `main`. The lock stays on. It is refused if the pull request has a newer commit or `main` has moved. The gate judges nothing else about it, so the owner should first see an independent review.
 
 ## Shared state
 

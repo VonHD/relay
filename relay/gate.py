@@ -13,7 +13,6 @@ import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
-from datetime import datetime
 from pathlib import Path
 
 from . import rules, state
@@ -21,12 +20,25 @@ from .rules import Refused, Repeated, need
 
 LEDGER = "refs/heads/relay-ledger"
 MAIN = "refs/heads/main"
-IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost"}
+IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost", "TZ": "UTC"}
 ACCEPTANCE = "relay_acceptance/test_acceptance.py"
 
 
 NOTE_OPS = ("note", "confirm", "settle")
-TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel")
+TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel", "undo")
+DELEGATION_OPS = ("delegate", "revoke", "undo-all")
+FOLDERS = ("tasks", "notes", "delegations", "changes")
+
+
+def folder(op):
+    return "notes" if op in NOTE_OPS else "delegations" if op in DELEGATION_OPS else "changes" if op == "adopt" else "tasks"
+
+
+APPLY = {"tasks": rules.apply, "notes": rules.apply_note, "delegations": rules.apply_delegation, "changes": rules.apply_change}
+
+
+def clock():
+    return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
 
 
 def order(request):
@@ -57,7 +69,7 @@ class Gate:
         if not out:
             return None
         commit = out.split()[0]
-        self.git("fetch", "-q", "--no-tags", self.remote, f"+{ref}:refs/relay/seen/{ref[len('refs/heads/'):]}")
+        self.git("fetch", "-q", "--no-tags", self.remote, f"+{ref}:refs/relay/seen/{ref.removeprefix('refs/heads/')}")
         return commit
 
     def push(self, commit, ref, expect):
@@ -100,8 +112,8 @@ class Gate:
 
     def record(self, name, actor, op, args, request=None, written=None):
         """Apply one event and store the result, retrying if another event got in first."""
-        need(rules.TASK_ID.fullmatch(name), "bad task name" if op not in NOTE_OPS else "bad note name")
-        folder, apply = ("notes", rules.apply_note) if op in NOTE_OPS else ("tasks", rules.apply)
+        where = folder(op)
+        need(rules.TASK_ID.fullmatch(name), f"bad {where[:-1]} name")
         for wait in range(12):
             policy, tip = self.policy(), self.fetch(LEDGER)
             events = self.history(tip) if tip else []
@@ -110,18 +122,20 @@ class Gate:
             # Whoever can rerun a workflow can replay an old request with its author's authority. One that
             # failed or was refused is not in the ledger, so its age is what shows that it is out of date.
             # Times are whole seconds, so the transport's increasing ids settle the order within one.
-            need(not written or not any(datetime.fromisoformat(e["at"]) > datetime.fromisoformat(written) or order(e.get("request")) > order(request)
-                                        for e in events if (e["folder"], e["name"]) == (folder, name)), f"{name} changed after this was written; read it again and send a new request")
-            need(folder == "tasks" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
-            new = apply(policy, self.read(name, tip, folder), actor, op, args)
+            need(not written or not any(rules.moment(e["at"]) > rules.moment(written) or order(e.get("request")) > order(request)
+                                        for e in events if (e["folder"], e["name"]) == (where, name)), f"{name} changed after this was written; read it again and send a new request")
+            need(where != "notes" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
+            tables, now = {f: self.all(f, tip) for f in FOLDERS}, clock()
+            # Read in the same turn as the write, so a delegation can't be overspent or outlive its end.
+            known = {"now": now} if where == "delegations" else {"now": now, "tasks": tables["tasks"], "delegations": tables["delegations"]} if op == "merge" else {}
+            new = APPLY[where](policy, tables[where].get(name), actor, op, {**args, **known})
             # The id matters: two identical events in the same second would otherwise be the same
             # commit, and git would tell both writers that their push succeeded.
-            event = {"id": uuid.uuid4().hex, "folder": folder, "name": name, "actor": actor, "op": op, "state": new.get("state"),
-                     "attempt": new.get("attempt"), "commit": new.get("commit"), "why": args.get("why"), "request": request}
-            tables = {f: self.all(f, tip) for f in ("tasks", "notes")}
-            tables[folder][name] = new
-            events += [{"at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), **event}]
-            files = {f"{folder}/{name}.json": json.dumps(new, indent=1, sort_keys=True), "STATE.md": state.render(tables["tasks"], tables["notes"], events)}
+            event = {"id": uuid.uuid4().hex, "folder": where, "name": name, "actor": actor, "op": op, "state": new.get("state"),
+                     "attempt": new.get("attempt"), "commit": new.get("commit"), "why": args.get("why"), "request": request, "delegation": new.get("delegation")}
+            tables[where][name] = new
+            events += [{"at": now, **event}]
+            files = {f"{where}/{name}.json": json.dumps(new, indent=1, sort_keys=True), "STATE.md": state.render(tables, events)}
             with tempfile.TemporaryDirectory() as d:
                 index = {"GIT_INDEX_FILE": f"{d}/index"}
                 self.git("read-tree", *([tip] if tip else ["--empty"]), env=index)
@@ -148,7 +162,7 @@ class Gate:
     def catchup(self, actor):
         """What happened since this account last did anything here, then the current state."""
         tip = self.fetch(LEDGER)
-        return state.catchup(actor, self.all("tasks", tip), self.all("notes", tip), self.history(tip) if tip else [])
+        return state.catchup(actor, {f: self.all(f, tip) for f in FOLDERS}, self.history(tip) if tip else [])
 
     # -- operations people and workers use --------------------------------------------------------
     def do(self, actor, op, task, request=None, written=None, **args):
@@ -156,12 +170,19 @@ class Gate:
         `request` is the transport's own id for this delivery: the same id never acts twice.
         `written`, given for a repeat, is when it was first sent: it does not count once the task has moved on.
         It needs a numeric `request` that grows with every delivery."""
-        need(op in TASK_OPS + NOTE_OPS, f"unknown request {op}")
+        need(op in TASK_OPS + NOTE_OPS + DELEGATION_OPS + ("adopt",), f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
         if op in ("claim", "resume"):
             args["run"] = uuid.uuid4().hex
         if op == "submit" and "commit" not in args:
             args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
+        if op == "delegate":
+            args.setdefault("at", clock())
+        if op == "undo":
+            t = self.task(task)
+            need(t["state"] != "merged" or not t.get("before") or self.without(t, self.fetch(MAIN)), "later work changed the same lines, so undo it by hand")
+        if op == "adopt":
+            return self.adopt(actor, task, args, request, written)
         new = self.record(task, actor, op, args, request, written)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
@@ -188,31 +209,88 @@ class Gate:
         try:
             if t["state"] == "checking":
                 t = self.record(task, self.me, "checked", {"commit": t["commit"], **self.check(task, t)})
-            if t["state"] == "reviewed" and (not t["needs_owner"] or t["approved"]):
+            if t["state"] == "reviewed":            # refused while the owner still has to approve
                 t = self.record(task, self.me, "merge", {})
         except Refused:                         # another gate process already did this step
             t = self.task(task)
-        return self.finish_merge(task, t) if t["state"] == "merging" else t
+        return self.finish_merge(task, t) if t["state"] == "merging" else self.finish_undo(task, t) if t["state"] == "undoing" else t
 
     def finish_merge(self, task, t):
         for _ in range(5):
-            main = self.fetch(MAIN)
+            main, before = self.fetch(MAIN), None
             self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
             if self.is_ancestor(t["commit"], main):
                 op = "merged"
             elif not self.is_ancestor(main, t["commit"]):
                 op = "outdated"
+            elif t.get("delegation") and not rules.active(self.policy(), self.read(t["delegation"], self.fetch(LEDGER), "delegations"), clock()):
+                op = "withdrawn"
             else:
+                before = main
                 try:
                     self.push(t["commit"], MAIN, main)
                 except Conflict:
                     continue
                 op = "merged"
             try:
-                return self.record(task, self.me, op, {"commit": t["commit"]})
+                return self.record(task, self.me, op, {"commit": t["commit"], "before": before})
             except Refused:
                 return self.task(task)
         raise RuntimeError("main keeps moving")
+
+    def without(self, t, main):
+        """The files of main with this task's merge taken out again, or None if later work is in the way."""
+        r = subprocess.run(["git", "--git-dir", str(self.dir), "merge-tree", "--write-tree", f"--merge-base={t['merged']}", main, t["before"]], capture_output=True, text=True)
+        need(r.returncode in (0, 1), f"cannot undo: {r.stderr.strip()[:200]}")
+        return r.stdout.split()[0] if r.returncode == 0 else None
+
+    def finish_undo(self, task, t):
+        """A new commit that takes the change out. History is never rewritten."""
+        for _ in range(5):
+            main = self.fetch(MAIN)
+            tree = self.without(t, main)
+            need(tree, "later work changed the same lines, so undo it by hand")
+            new = main
+            if tree != self.git("rev-parse", f"{main}^{{tree}}"):       # equal if we were interrupted after pushing
+                new = self.git("commit-tree", tree, "-p", main, stdin=f"Undo {task}\n\nTakes out {t['merged']}.\n".encode())
+                try:
+                    self.push(new, MAIN, main)
+                except Conflict:
+                    continue
+            try:
+                return self.record(task, self.me, "undone", {"commit": new})
+            except Refused:
+                return self.task(task)
+        raise RuntimeError("main keeps moving")
+
+    def undo_all(self, actor, name):
+        """After `undo-all` was recorded: take out everything merged under that delegation, newest first.
+        Safe to repeat. Returns what was undone and what needs a person."""
+        done, left = [], []
+        for e in reversed([e for e in self.history() if e["op"] == "merged"]):
+            t = self.task(e["name"])
+            if t.get("delegation") == name and t["state"] in ("merged", "undoing"):
+                try:
+                    if t["state"] == "merged":
+                        self.do(actor, "undo", e["name"])
+                    self.advance(e["name"])
+                    done.append(e["name"])
+                except Refused:
+                    left.append(e["name"])
+        return {"undone": done, "by_hand": left}
+
+    def adopt(self, actor, number, args, request, written):
+        """Put the owner's chosen commit of a pull request on main. Nothing about it is judged here: the
+        owner's comment, on that exact commit, is the whole authority."""
+        rules.apply_change(self.policy(), None, actor, "adopt", args)
+        need(not written, "a rerun can't adopt anything; send a new comment")
+        need(number.isdecimal(), "name the pull request by its number")
+        main, head = self.fetch(MAIN), self.fetch(f"refs/pull/{number}/head")
+        need(head == args["commit"], "that is not the pull request's latest commit")
+        need(not self.is_ancestor(head, main), "this is already in main")
+        need(self.is_ancestor(main, head), "main has moved; bring the pull request up to date, look again and send its new commit")
+        self.push(head, MAIN, main)
+        return self.record(number, actor, "adopt", args, request)
 
     def check(self, task, t):
         """Run the project's checks on exactly this commit. The code under test is not trusted."""
