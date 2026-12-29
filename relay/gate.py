@@ -187,7 +187,7 @@ class Gate:
         t = self.task(task)
         try:
             if t["state"] == "checking":
-                t = self.record(task, self.me, "checked", {"commit": t["commit"], **self.check(task, t)})
+                t = self.record(task, self.me, "checked", {**{k: t[k] for k in ("commit", "attempt", "revision")}, **self.check(task, t)})
             if t["state"] == "reviewed" and (not t["needs_owner"] or t["approved"]):
                 t = self.record(task, self.me, "merge", {})
         except Refused:                         # another gate process already did this step

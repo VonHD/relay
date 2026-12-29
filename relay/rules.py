@@ -105,7 +105,7 @@ def revise(policy, t, actor, a):
     tests = scope(policy, new["paths"], new["acceptance"])
     need("owner" in who["roles"] or all(under(p, t["paths"]) for p in new["paths"]), "only the owner can let a task change more files")
     t.update(new, min_tests=tests, needs_owner=t["needs_owner"] or touches_owner_paths(policy, new["paths"]), revision=t["revision"] + 1,
-             state="open" if t["state"] == "open" else "working", superseded=[*t.get("superseded", []), *([t["commit"]] if t["commit"] else [])], asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
+             state="open" if t["state"] == "open" else "working", superseded=[*t.get("superseded", []), *t.get("tried", []), *([t["commit"]] if t["commit"] else [])], tried=[], asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
 
 
 def submit(policy, t, actor, a):
@@ -114,7 +114,7 @@ def submit(policy, t, actor, a):
     need(t["state"] in ("working", "failed", "checked", "reviewed"), f"cannot submit while {t['state']}")
     need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
     need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
-    t.update(state="checking", commit=a["commit"], paused=None, evidence=None, review=None, approved=None)
+    t.update(state="checking", commit=a["commit"], tried=[*t.get("tried", []), a["commit"]], paused=None, evidence=None, review=None, approved=None)
 
 
 def fail(t, evidence):
@@ -124,7 +124,8 @@ def fail(t, evidence):
 
 def checked(policy, t, actor, a):
     role(policy, actor, "gate")
-    need(t["state"] == "checking" and a["commit"] == t["commit"], "result is for something no longer being checked")
+    # The same commit can be submitted again under a new scope while its first check is still running.
+    need(t["state"] == "checking" and all(a[k] == t[k] for k in ("commit", "attempt", "revision")), "result is for something no longer being checked")
     evidence = {k: a[k] for k in ("commit", "ok", "problems", "tests", "output")}
     if a["ok"]:
         t.update(state="checked", evidence=evidence)
