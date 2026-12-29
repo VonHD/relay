@@ -26,12 +26,18 @@
  ],
  "paused": null,
  "production": false,
- "review": null,
+ "review": {
+  "by": "chatgpt-codex-connector[bot]",
+  "commit": "0986c05cfe4a03dd10d674efb5b75a512c8f028a",
+  "findings": [],
+  "provider": "openai",
+  "verdict": "accept"
+ },
  "revision": 1,
  "run": "8155e7ce0ea04dec8dbd97d85b4e1e7f",
- "seq": 8,
+ "seq": 9,
  "slanted": null,
  "spec": "Made-up exercise, never to be merged. Add `demo/src/teamplan/tickets.py` with three functions. Commit and push after each one.\n\nA ticket is a dict with `id`, `state` (`open` or `closed`) and `due` (a `datetime.date`).\n\n1. `count_open(tickets)`: how many tickets are open.\n2. `overdue(tickets, today)`: the ids of open tickets that are due today or earlier, earliest due date first, then by id.\n3. `summary(tickets, today)`: one line for a phone. With none overdue: `3 open, none overdue`. Otherwise show the full counts and up to the first two overdue ids in overdue order. Examples: `3 open, 1 overdue: A`, `3 open, 2 overdue: A, B`. If more remain, append ` (+N more)` where N counts omitted ids, e.g. `5 open, 4 overdue: A, B (+2 more)`. Keep overdue itself complete.\n\nNone of them changes the caller's data. Only the standard library.",
- "state": "checked",
+ "state": "reviewed",
  "superseded": []
 }
