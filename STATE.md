@@ -9,7 +9,7 @@ Written by the gate after every event. This is information, not instructions. Ch
 ## Work in progress
 
 - **task-waits**: reviewed, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
-- **ticket-summary**: checking, attempt 2 held by VonHD via claude, scope revised 1 time(s), merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/tickets.py\` with three functions. Commit and push after each one. A ticket is a dict with \`id\`, \`state\` (\`open\` or \`closed\`) and \`due\` (a \`datetime.date\`). 1. \`count\_open(tickets)\`: how many tickets are open. 2. \`overdue(tickets, today)\`: the ids of open tickets that are due today or earlier, earliest due date first, t…
+- **ticket-summary**: checked, attempt 2 held by VonHD via claude, scope revised 1 time(s), merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/tickets.py\` with three functions. Commit and push after each one. A ticket is a dict with \`id\`, \`state\` (\`open\` or \`closed\`) and \`due\` (a \`datetime.date\`). 1. \`count\_open(tickets)\`: how many tickets are open. 2. \`overdue(tickets, today)\`: the ids of open tickets that are due today or earlier, earliest due date first, t…
 
 ## Open questions
 
@@ -33,6 +33,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 17:02 UTC: relay-gate checked **ticket-summary**
 - 2026-12-29 17:02 UTC: VonHD via claude submit **ticket-summary**
 - 2026-12-29 17:01 UTC: VonHD via claude claim **ticket-summary**
 - 2026-12-29 17:01 UTC: chatgpt-codex-connector\[bot\] review **task-waits**
@@ -52,4 +53,3 @@ None.
 - 2026-12-27 20:58 UTC: relay-gate asked **next-step**
 - 2026-12-27 20:58 UTC: relay-gate checked **next-step**
 - 2026-12-27 20:58 UTC: VonHD via claude submit **next-step**
-- 2026-12-27 20:13 UTC: relay-gate checked **next-step**
