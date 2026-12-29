@@ -248,13 +248,16 @@ class Gate:
         """A new commit that takes the change out. History is never rewritten."""
         for _ in range(5):
             main = self.fetch(MAIN)
-            new = t.get("undo")
-            if not new or not self.is_ancestor(new, main):      # it is there if we were interrupted after pushing
+            t = self.task(task)         # after main: whatever undo is in main was recorded before it got there
+            if t["state"] != "undoing":
+                return t
+            new = next((c for c in t.get("undo", []) if self.is_ancestor(c, main)), None)
+            if not new:
                 tree = self.without(t, main)
                 need(tree, "later work changed the same lines, so undo it by hand")
                 new = self.git("commit-tree", tree, "-p", main, stdin=f"Undo {task}\n\nTakes out {t['merged']}.\n".encode())
                 try:
-                    t = self.record(task, self.me, "taking_out", {"commit": new})
+                    self.record(task, self.me, "taking_out", {"commit": new})
                 except Refused:
                     return self.task(task)
                 try:

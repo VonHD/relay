@@ -1,9 +1,10 @@
 """Work that merges while the owner is away, how it ends, and how it is taken back."""
 import json
+import sys
 import time
 
 import pytest
-from test_gate import GOOD, TASK, lab, sh  # noqa: F401
+from test_gate import GOOD, ROOT, TASK, lab, sh  # noqa: F401
 from test_github import comment
 
 from relay import gate as gate_module
@@ -235,6 +236,38 @@ def test_undo_all_includes_a_merge_that_was_interrupted(away, monkeypatch, pushe
     assert say("/relay undo-all night")["result"] == {"undone": ["T"] if pushed else [], "by_hand": []}
     assert away.gate.task("T")["state"] == ("undone" if pushed else "reviewed")
     assert sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
+
+
+def test_two_gates_undoing_together_do_not_forget_which_undo_was_pushed(away, monkeypatch):
+    away.gate.do("owner", "delegate", "night", **TERMS)
+    finish(away)
+    away.gate.do("owner", "undo", "T")
+    other, real, once = away.new_gate(), Gate.push, []
+
+    def push(self, commit, ref, expect):        # the other gate prepares its own undo just before ours is pushed
+        if ref == gate_module.MAIN and not once:
+            once.append(1)
+            with monkeypatch.context() as m:
+                m.setattr(Gate, "push", lambda self, c, ref, e: real(self, c, ref, e) if ref == LEDGER else (_ for _ in ()).throw(KeyboardInterrupt))
+                with pytest.raises(KeyboardInterrupt):
+                    other.advance("T")
+        return real(self, commit, ref, expect)
+    monkeypatch.setattr(Gate, "push", push)
+    stop_at(monkeypatch, "undone")
+    with pytest.raises(KeyboardInterrupt):
+        away.gate.advance("T")
+    monkeypatch.undo()
+    assert len(away.gate.task("T")["undo"]) == 2 and finish(away, "U")[1]["state"] == "merged"
+    pushed = away.main()
+    assert away.new_gate().advance("T")["state"] == "undone" and away.main() == pushed
+
+
+def test_the_command_line_undoes_everything_too(away):
+    first = away.main()
+    away.gate.do("owner", "delegate", "night", **TERMS)
+    finish(away)
+    out = sh(sys.executable, "-m", "relay", "--remote", away.origin, "--dir", str(away.tmp / "cli.git"), "--actor", "owner", "undo-all", "night", cwd=ROOT)
+    assert json.loads(out) == {"undone": ["T"], "by_hand": []} and sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
 
 
 def accounts(lab):  # noqa: F811

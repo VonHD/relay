@@ -208,10 +208,11 @@ def undo(policy, t, actor, a):
 
 
 def taking_out(policy, t, actor, a):
-    """The commit about to be pushed. If the gate stops there, it can tell later whether the undo happened."""
+    """A commit about to be pushed. If the gate stops there, it can tell later whether the undo happened.
+    All are kept, because two gate processes may each prepare one."""
     role(policy, actor, "gate")
     need(t["state"] == "undoing", "not undoing")
-    t["undo"] = a["commit"]
+    t["undo"] = [*t.get("undo", []), a["commit"]]
 
 
 def undone(policy, t, actor, a):

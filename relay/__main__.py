@@ -38,6 +38,8 @@ try:
         out = gate.review_assignment(a.task)
     else:
         out = gate.do(a.actor, a.op, a.task, **json.loads(a.args))
+        if a.op == "undo-all":
+            out = gate.undo_all(a.actor, a.task)
 except Refused as e:
     sys.exit(f"REFUSED: {e}")
 print(json.dumps(out, indent=1))
