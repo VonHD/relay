@@ -33,6 +33,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 16:59 UTC: relay-gate asked **task-waits**
 - 2026-12-29 16:58 UTC: VonHD via chatgpt-codex-connector claim **ticket-summary**
 - 2026-12-29 16:58 UTC: relay-gate checked **task-waits**
 - 2026-12-29 16:58 UTC: VonHD via claude submit **task-waits**
@@ -52,4 +53,3 @@ None.
 - 2026-12-27 20:11 UTC: VonHD via claude takeover **next-step** (Codex reached its usage limit. The owner asked Claude to continue its work.)
 - 2026-12-27 20:06 UTC: relay-gate checked **next-step**
 - 2026-12-27 20:06 UTC: VonHD via chatgpt-codex-connector submit **next-step**
-- 2026-12-27 20:05 UTC: VonHD via chatgpt-codex-connector claim **next-step**
