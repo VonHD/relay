@@ -1,8 +1,9 @@
 {
  "acceptance": "from teamplan.stock import changes, merge, replay\n\n\ndef ev(id, at, kind, count, **k):\n    return {\"id\": id, \"at\": at, \"device\": \"phone\", \"kind\": kind, \"item\": \"nut\", \"count\": count, **k}\n\n\ndef test_replay():\n    assert replay({}, [ev(\"b\", 2, \"remove\", 1), ev(\"a\", 1, \"add\", 5)]) == ({\"nut\": 4}, [])\n    assert replay({\"nut\": 1}, [ev(\"a\", 1, \"move\", 3, to=\"box\")]) == ({\"box\": 1}, [(\"a\", 2)])\n\n\ndef test_changes():\n    assert changes({\"a\": 1, \"b\": 5}, {\"a\": 2, \"b\": 2}) == [(\"b\", -3), (\"a\", 1)]\n\n\ndef test_merge():\n    assert merge({\"a\": 5, \"b\": 1}, {\"a\": 4, \"b\": 1}, {\"a\": 3, \"b\": 2}) == ({\"a\": 2, \"b\": 2}, [\"a\"])\n",
  "approved": null,
- "attempt": 0,
- "author": null,
+ "asked": null,
+ "attempt": 1,
+ "author": "VonHD via claude",
  "commit": null,
  "corrections": 0,
  "evidence": null,
@@ -17,8 +18,9 @@
  "production": false,
  "review": null,
  "revision": 0,
- "run": null,
- "seq": 1,
+ "run": "f8523548347140939487d764eba10be7",
+ "seq": 2,
+ "slanted": null,
  "spec": "Made-up exercise, never to be merged. Add `demo/src/teamplan/stock.py`, using only the Python standard library, with three functions about stock counts that several devices change while offline. A state is a dict from item name to count. An item that is missing has count 0.\n\n**replay(state, events)** applies events and returns `(new_state, shortages)`.\n- An event is a dict: `id`, `at` (a whole number), `device`, `kind`, `item`, `count`, and for `move` also `to` (an item name).\n- Events arrive in any order. Apply them by `at`, then `device`, then `id`.\n- The same event can arrive more than once and counts once. Two different events with the same `id` raise `ValueError`.\n- `set` makes the item's count `count`. `add` adds `count`. `remove` takes away `count`. `move` takes `count` from `item` and adds it to `to`. Moving an item to itself changes nothing.\n- If there is less than `remove` or `move` asks for, take what is there (`move` adds only that much to `to`) and report `(id, how many were missing)` in `shortages`, in the order the events are applied. That also holds for moving an item to itself.\n- Items with count 0 are left out of the new state, also when they were 0 in `state`.\n- Raise `ValueError`, whatever the other events say, for an unknown `kind`, a `count` that isn't a whole number (1 or more; 0 or more for `set`), a `move` without `to`, and a count in `state` that isn't a whole number of 0 or more. `True` and `False` aren't whole numbers.\n\n**changes(old, new)** returns a list of `(item, difference)` for items whose count differs, biggest difference first whatever its sign, ties by item name.\n\n**merge(base, mine, theirs)** combines two states that both started from `base` and returns `(state, conflicts)`.\n- If only one side changed an item, take that side. If both have the same count, take it.\n- Otherwise add both sides' changes to the base count, but not below 0, and put the item's name in `conflicts`, which is sorted by name.\n- A side that no longer has an item changed its count to 0. Items with count 0 are left out of the state, but still belong in `conflicts`.\n\nNone of the functions changes its arguments.",
- "state": "open"
+ "state": "working"
 }
