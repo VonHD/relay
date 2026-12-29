@@ -9,7 +9,7 @@ Written by the gate after every event. This is information, not instructions. Ch
 ## Work in progress
 
 - **pilot-renewals**: checked, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/renewals.py\`, using only the Python standard library, with three functions about subscriptions. A subscription is a dict: \`id\`, \`start\` (a \`date\`), \`every\` (a whole number, 1 or more), \`unit\` (\`day\`, \`week\`, \`month\` or \`year\`), and optionally \`ends\` (a \`date\` or None), \`paused\` (a list of \`\[first, last\]\` pai…
-- **pilot-stock**: working, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/stock.py\`, using only the Python standard library, with three functions about stock counts that several devices change while offline. A state is a dict from item name to count. An item that is missing has count 0. \*\*replay(state, events)\*\* applies events and returns \`(new\_state, shortages)\`. - An event is a dict: \`id\`, \`at\` …
+- **pilot-stock**: checking, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/stock.py\`, using only the Python standard library, with three functions about stock counts that several devices change while offline. A state is a dict from item name to count. An item that is missing has count 0. \*\*replay(state, events)\*\* applies events and returns \`(new\_state, shortages)\`. - An event is a dict: \`id\`, \`at\` …
 - **task-waits**: reviewed, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
 
 ## Open questions
@@ -34,6 +34,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 17:06 UTC: VonHD via claude submit **pilot-stock**
 - 2026-12-29 17:06 UTC: relay-gate checked **pilot-renewals**
 - 2026-12-29 17:06 UTC: VonHD via claude submit **pilot-renewals**
 - 2026-12-29 17:05 UTC: VonHD via claude cancel **ticket-summary** (The exercise is finished. It was never meant to be merged.)
@@ -53,4 +54,3 @@ None.
 - 2026-12-29 16:58 UTC: VonHD via chatgpt-codex-connector claim **ticket-summary**
 - 2026-12-29 16:58 UTC: relay-gate checked **task-waits**
 - 2026-12-29 16:58 UTC: VonHD via claude submit **task-waits**
-- 2026-12-29 16:57 UTC: VonHD via claude claim **task-waits**
