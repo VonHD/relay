@@ -9,6 +9,7 @@ None.
 ## Work in progress
 
 - **ticket-summary**: open, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/tickets.py\` with three functions. Commit and push after each one. A ticket is a dict with \`id\`, \`state\` (\`open\` or \`closed\`) and \`due\` (a \`datetime.date\`). 1. \`count\_open(tickets)\`: how many tickets are open. 2. \`overdue(tickets, today)\`: the ids of open tickets that are due today or earlier, earliest due date first, t…
+- **task-waits**: open. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
 
 ## Open questions
 
@@ -32,6 +33,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 16:56 UTC: VonHD via claude open **task-waits**
 - 2026-12-29 16:55 UTC: relay-gate merged **next-step**
 - 2026-12-29 16:55 UTC: relay-gate merge **next-step**
 - 2026-12-29 16:55 UTC: VonHD approve **next-step**
@@ -51,4 +53,3 @@ None.
 - 2026-12-27 20:01 UTC: relay-gate merged **unfinished**
 - 2026-12-27 20:01 UTC: relay-gate merge **unfinished**
 - 2026-12-27 20:01 UTC: VonHD approve **unfinished**
-- 2026-12-27 19:06 UTC: VonHD via claude review **unfinished**

@@ -1,0 +1,25 @@
+{
+ "acceptance": "from datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom tools.waits import markdown, waits\n\nT0 = datetime(2026, 1, 1, tzinfo=timezone.utc)\n\n\ndef ev(sec, op, state, name=\"t\", folder=\"tasks\"):\n    return {\"at\": (T0 + timedelta(seconds=sec)).isoformat(), \"folder\": folder, \"name\": name, \"actor\": \"x\", \"op\": op, \"state\": state}\n\n\ndef test_every_second_goes_to_whoever_had_to_act():\n    events = [ev(0, \"open\", \"open\"), ev(1, \"claim\", \"working\"), ev(3, \"submit\", \"checking\"), ev(7, \"checked\", \"failed\"),\n              ev(15, \"submit\", \"checking\"), ev(31, \"checked\", \"checked\"), ev(40, \"asked\", \"checked\"), ev(63, \"review\", \"reviewed\"),\n              ev(127, \"approve\", \"reviewed\"), ev(128, \"merge\", \"merging\"), ev(130, \"merged\", \"merged\")]\n    row, = waits(events, T0 + timedelta(days=9))\n    assert row == {\"name\": \"t\", \"state\": \"merged\", \"corrections\": 1, \"handoffs\": 0,\n                   \"seconds\": {\"nobody\": 1, \"worker\": 10, \"gate\": 22, \"reviewer\": 32, \"owner\": 65}}\n\n\ndef test_unfinished_tasks_run_until_now_and_do_not_mix():\n    events = [ev(0, \"open\", \"open\", \"b\"), ev(5, \"open\", \"open\", \"a\"), ev(10, \"claim\", \"working\", \"b\"), ev(12, \"note\", None, \"b\", \"notes\"),\n              ev(20, \"takeover\", \"open\", \"b\"), ev(30, \"claim\", \"working\", \"b\"), ev(35, \"cancel\", \"cancelled\", \"a\")]\n    b, a = waits(events, T0 + timedelta(seconds=100))\n    assert (b[\"name\"], b[\"state\"], b[\"handoffs\"]) == (\"b\", \"working\", 1)\n    assert b[\"seconds\"] == {\"nobody\": 20, \"worker\": 80, \"gate\": 0, \"reviewer\": 0, \"owner\": 0}\n    assert (a[\"name\"], sum(a[\"seconds\"].values()), a[\"seconds\"][\"nobody\"]) == (\"a\", 30, 30)\n\n\ndef test_corrections_and_unknown_states():\n    events = [ev(0, \"open\", \"open\"), ev(1, \"claim\", \"working\"), ev(2, \"submit\", \"checking\"), ev(3, \"checked\", \"checked\"),\n              ev(4, \"review\", \"failed\"), ev(5, \"suspend\", \"failed\"), ev(6, \"submit\", \"checking\"), ev(7, \"checked\", \"escalated\")]\n    row, = waits(events, T0 + timedelta(seconds=17))\n    assert row[\"corrections\"] == 2 and row[\"seconds\"][\"owner\"] == 10\n    with pytest.raises(ValueError):\n        waits([ev(0, \"open\", \"lost\")], T0)\n\n\ndef test_other_offsets_and_table():\n    events = [ev(0, \"open\", \"open\"), {**ev(0, \"claim\", \"working\"), \"at\": \"2026-01-01T08:01:00+08:00\"}]\n    rows = waits(events, T0 + timedelta(seconds=90))\n    assert rows[0][\"seconds\"] == {\"nobody\": 60, \"worker\": 30, \"gate\": 0, \"reviewer\": 0, \"owner\": 0}\n    lines = markdown(rows).splitlines()\n    assert any(\"t\" in l and \"working\" in l and l.startswith(\"|\") for l in lines) and \"Total\" in lines[-1]\n    assert waits([], T0) == [] and \"Total\" in markdown([])\n",
+ "approved": null,
+ "attempt": 0,
+ "author": null,
+ "commit": null,
+ "corrections": 0,
+ "evidence": null,
+ "max_corrections": 2,
+ "merged": null,
+ "min_tests": 4,
+ "needs_owner": false,
+ "paths": [
+  "tools/waits.py",
+  "tools/README.md"
+ ],
+ "paused": null,
+ "production": false,
+ "review": null,
+ "revision": 0,
+ "run": null,
+ "seq": 1,
+ "spec": "Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time.\n\nAdd `tools/waits.py` with a pure function `waits(events, now)`. `events` is what `Gate.history()` returns: a list of dictionaries in ledger order with at least `at` (ISO 8601 with an offset), `folder`, `name`, `actor`, `op` and `state`. `now` is an aware datetime.\n\nIt returns one dictionary per task (`folder` is `tasks`), in the order the tasks were opened, with these keys:\n- `name`, and `state` after the last event.\n- `seconds`: a dictionary with exactly the keys `nobody`, `worker`, `gate`, `reviewer` and `owner`, each a whole number of seconds. The time after an event belongs to whoever had to act in the state it left behind: `open` to `nobody`, `working` and `failed` to `worker`, `checking` and `merging` to `gate`, `checked` to `reviewer`, `reviewed` and `escalated` to `owner`. It runs until that task's next event, or until `now` for its last event. Nothing is counted after `merged` or `cancelled`. Events of other tasks and of notes change nothing.\n- `corrections`: how often a `checked` or `review` event left the task `failed` or `escalated`.\n- `handoffs`: the number of `takeover` events.\n\nA state that is not listed above raises ValueError.\n\nRunning `python3 -m tools.waits` prints a Markdown table of all tasks in the fetched ledger, with a last row of totals named `Total`, and exits with a clear message in a shallow clone, like `tools/report.py`. Put the table in a function `markdown(rows)` that returns one string. Describe the tool in `tools/README.md`, and say there that the time counted for `owner` includes the time before the owner has seen the request, and that `worker` includes pauses.",
+ "state": "open"
+}
