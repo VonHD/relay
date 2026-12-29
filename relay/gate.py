@@ -210,32 +210,32 @@ class Gate:
             if t["state"] == "checking":
                 t = self.record(task, self.me, "checked", {**{k: t[k] for k in ("commit", "attempt", "revision")}, **self.check(task, t)})
             if t["state"] == "reviewed":            # refused while the owner still has to approve
-                t = self.record(task, self.me, "merge", {})
+                t = self.record(task, self.me, "merge", {"before": self.fetch(MAIN)})
         except Refused:                         # another gate process already did this step
             t = self.task(task)
         return self.finish_merge(task, t) if t["state"] == "merging" else self.finish_undo(task, t) if t["state"] == "undoing" else t
 
     def finish_merge(self, task, t):
         for _ in range(5):
-            main, before = self.fetch(MAIN), None
+            main = self.fetch(MAIN)
             self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
             if self.is_ancestor(t["commit"], main):
                 op = "merged"
             elif not self.is_ancestor(main, t["commit"]):
                 op = "outdated"
-            elif t.get("delegation") and not rules.active(self.policy(), self.read(t["delegation"], self.fetch(LEDGER), "delegations"), clock()):
+            elif main != t["before"] or t.get("delegation") and not rules.active(self.policy(), self.read(t["delegation"], self.fetch(LEDGER), "delegations"), clock()):
                 op = "withdrawn"
             else:
-                before = main
                 try:
                     self.push(t["commit"], MAIN, main)
                 except Conflict:
                     continue
                 op = "merged"
             try:
-                return self.record(task, self.me, op, {"commit": t["commit"], "before": before})
+                t = self.record(task, self.me, op, {"commit": t["commit"]})
             except Refused:
                 return self.task(task)
+            return self.advance(task) if op == "withdrawn" else t
         raise RuntimeError("main keeps moving")
 
     def without(self, t, main):

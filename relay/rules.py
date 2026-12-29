@@ -166,7 +166,7 @@ def review(policy, t, actor, a):
     result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
     t["review"] = result
     if a["verdict"] == "accept":
-        t["state"] = "reviewed"
+        t.update(state="reviewed", needs_owner=t["needs_owner"] or bool(policy.get("owner_approves")))
     else:
         fail(t, {"commit": t["commit"], "ok": False, "problems": ["rejected in review", *map(str, result["findings"])], "tests": 0, "output": ""})
 
@@ -181,23 +181,23 @@ def approve(policy, t, actor, a):
 def merge(policy, t, actor, a):
     role(policy, actor, "gate")
     need(t["state"] == "reviewed", f"cannot merge while {t['state']}")
-    if t["needs_owner"] and (t["approved"] or {}).get("commit") != t["commit"]:
+    if (t["needs_owner"] or policy.get("owner_approves")) and (t["approved"] or {}).get("commit") != t["commit"]:
         t["delegation"] = delegated(policy, t, a.get("delegations", {}), a.get("tasks", {}), a.get("now"))
         need(t["delegation"], "waiting for the owner to approve this commit")
-    t["state"] = "merging"
+    t.update(state="merging", before=a.get("before"))
 
 
 def withdrawn(policy, t, actor, a):
-    """The delegation ended after the merge was decided and before it happened."""
+    """The merge was decided but has not happened, and its delegation ended or main moved. Decide again."""
     role(policy, actor, "gate")
-    need(t["state"] == "merging" and t.get("delegation"), "not merging under a delegation")
-    t.update(state="reviewed", delegation=None)
+    need(t["state"] == "merging", "not merging")
+    t.update(state="reviewed", delegation=None, before=None)
 
 
 def merged(policy, t, actor, a):
     role(policy, actor, "gate")
     need(t["state"] == "merging" and a["commit"] == t["commit"], "not merging this commit")
-    t.update(state="merged", merged=a["commit"], before=a.get("before"))
+    t.update(state="merged", merged=a["commit"])
 
 
 def undo(policy, t, actor, a):

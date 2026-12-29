@@ -272,3 +272,44 @@ def test_adopting_is_refused_once_main_has_moved(away):
     c = pull(away, {"relay/x.py": "x = 1\n"})
     away.set_policy(max_corrections=1)
     assert "main has moved" in say(f"/relay adopt 7 {c}")["refused"]
+
+
+def test_a_task_opened_before_the_setting_waits_for_the_owner_too(lab):  # noqa: F811
+    lab.open()
+    lab.set_policy(owner_approves=True)
+    a = lab.gate.do("claude", "claim", "T")
+    c = lab.push(a, GOOD)
+    lab.gate.do("claude", "submit", "T", run=a["run"])
+    lab.gate.advance("T")
+    lab.gate.do("codex", "review", "T", commit=c, verdict="accept")
+    assert lab.gate.advance("T")["state"] == "reviewed" and "/relay approve T" in page(lab)
+
+
+def test_a_merge_finished_after_a_crash_can_still_be_undone(away, monkeypatch):
+    away.gate.do("owner", "delegate", "night", **TERMS)
+    first = away.main()
+    real = Gate.record
+    monkeypatch.setattr(Gate, "record", lambda self, name, actor, op, *a, **k: (_ for _ in ()).throw(KeyboardInterrupt) if op == "merged" else real(self, name, actor, op, *a, **k))
+    with pytest.raises(KeyboardInterrupt):
+        finish(away)
+    monkeypatch.undo()
+    assert away.main() != first and away.new_gate().advance("T")["state"] == "merged"
+    away.gate.do("owner", "undo", "T")
+    assert away.gate.advance("T")["state"] == "undone" and sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
+
+
+def test_main_moving_between_the_decision_and_the_push_is_decided_again(away, monkeypatch):
+    """Main moved to something the change already contains, so it still fits, but undo must know the right start."""
+    away.gate.do("owner", "delegate", "night", **TERMS)
+    a = away.gate.do("claude", "open", "T", **TASK) and away.gate.do("claude", "claim", "T")
+    middle = away.push(a, {"src/more.py": "m = 1\n"})
+    c = away.push(a, GOOD, src=a["branch"])
+    away.gate.do("claude", "submit", "T", run=a["run"])
+    away.gate.advance("T")
+    away.gate.do("codex", "review", "T", commit=c, verdict="accept")
+    monkeypatch.setattr(Gate, "finish_merge", lambda self, task, t: t)
+    away.gate.advance("T")
+    monkeypatch.undo()
+    sh("git", "--git-dir", away.origin, "update-ref", "refs/heads/main", middle)
+    t = away.gate.advance("T")
+    assert t["state"] == "merged" and t["before"] == middle and t["delegation"] == "night"
