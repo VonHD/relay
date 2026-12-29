@@ -1,6 +1,9 @@
 {
  "acceptance": "import runpy\nfrom copy import deepcopy\n\nimport pytest\n\nm = runpy.run_path(\"tools/unfinished.py\")\nnext_step, duration = m[\"next_step\"], m[\"duration\"]\nPAUSE = {\"why\": \"limit\", \"until\": None}\n\n\ndef task(state, paused=None, needs_owner=True, approved=None, commit=\"abc\"):\n    return dict(state=state, paused=paused, needs_owner=needs_owner, approved=approved, commit=commit, author=\"x\", attempt=1)\n\n\n@pytest.mark.parametrize(\"given, who, do\", [\n    (task(\"open\"), \"anyone\", \"claim it\"),\n    (task(\"working\"), \"holder\", \"finish and submit it\"),\n    (task(\"working\", PAUSE), \"holder\", \"resume it\"),\n    (task(\"failed\"), \"holder\", \"correct it and submit again\"),\n    (task(\"failed\", PAUSE), \"holder\", \"resume it\"),\n    (task(\"checking\"), \"gate\", \"wait for it\"),\n    (task(\"merging\"), \"gate\", \"wait for it\"),\n    (task(\"checked\"), \"reviewer\", \"review it\"),\n    (task(\"reviewed\"), \"owner\", \"approve it\"),\n    (task(\"reviewed\", approved={\"by\": \"o\", \"commit\": \"old\"}), \"owner\", \"approve it\"),\n    (task(\"reviewed\", approved={\"by\": \"o\", \"commit\": \"abc\"}), \"gate\", \"wait for it\"),\n    (task(\"reviewed\", needs_owner=False), \"gate\", \"wait for it\"),\n    (task(\"escalated\"), \"owner\", \"reopen it with a new plan, or cancel it\"),\n])\ndef test_who_acts_next(given, who, do):\n    before = deepcopy(given)\n    assert next_step(given) == {\"who\": who, \"do\": do}\n    assert given == before\n\n\n@pytest.mark.parametrize(\"state\", [\"merged\", \"cancelled\", \"strange\"])\ndef test_other_states_are_refused(state):\n    with pytest.raises(ValueError, match=state):\n        next_step(task(state))\n\n\n@pytest.mark.parametrize(\"seconds, text\", [\n    (0, \"less than 1 min\"), (59, \"less than 1 min\"), (60, \"1 min\"), (3599, \"59 min\"), (3600, \"1 h\"),\n    (14700, \"4 h 5 min\"), (86399, \"23 h 59 min\"), (86400, \"1 d\"), (86460, \"1 d\"), (183600, \"2 d 3 h\"), (183659, \"2 d 3 h\"),\n])\ndef test_readable_duration(seconds, text):\n    assert duration(seconds) == text\n",
- "approved": null,
+ "approved": {
+  "by": "VonHD",
+  "commit": "f7eaa08045f41b745b8e6b25b36d5d4ac278167f"
+ },
  "asked": {
   "at": "2026-12-27T20:58:44Z",
   "commit": "f7eaa08045f41b745b8e6b25b36d5d4ac278167f",
@@ -36,7 +39,7 @@
  },
  "revision": 0,
  "run": "51077da6fed347eaaca6e17e200717b3",
- "seq": 12,
+ "seq": 13,
  "slanted": null,
  "spec": "Make the unfinished-tasks page say who has to act next. Work in three parts, in this order.\n\n1. Add `next_step(task)` to `tools/unfinished.py`. It takes a task's ledger file content and returns `{\"who\": ..., \"do\": ...}`:\n   - `open`: `anyone`, `claim it`.\n   - `working`: `holder`, `finish and submit it`. If the task is paused: `holder`, `resume it`.\n   - `failed`: `holder`, `correct it and submit again`. If the task is paused: `holder`, `resume it`.\n   - `checking` or `merging`: `gate`, `wait for it`.\n   - `checked`: `reviewer`, `review it`.\n   - `reviewed`: `owner`, `approve it` when the task needs the owner and has no approval for its current commit. Otherwise `gate`, `wait for it`.\n   - `escalated`: `owner`, `reopen it with a new plan, or cancel it`.\n   - Any other state raises `ValueError` that names the state.\n2. Add `duration(seconds)`: the two largest units as text, such as `2 d 3 h`, `4 h 5 min` or `6 min`. Only two neighbouring units are shown, so one day and one minute is `1 d`. Leave out a unit that is zero, and give `less than 1 min` below a minute. Use days, hours and minutes only, always rounding down.\n3. Change the printed page. First a section `## Waiting on the owner` with those tasks, or `Nothing.`. Then the table, with a `Next` column (`who: do`) and readable idle times. Update `tools/README.md`.\n\n`unfinished()` keeps its result exactly as it is. No gate changes, only the standard library.",
  "state": "reviewed"

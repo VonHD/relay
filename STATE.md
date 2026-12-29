@@ -4,7 +4,7 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-- **next-step**: approve commit `f7eaa08`, reviewed by chatgpt-codex-connector\[bot\]. Reply `/relay approve next-step f7eaa08`
+None.
 
 ## Work in progress
 
@@ -32,6 +32,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 16:55 UTC: VonHD approve **next-step**
 - 2026-12-29 16:48 UTC: VonHD via claude open **ticket-summary**
 - 2026-12-27 21:00 UTC: chatgpt-codex-connector\[bot\] review **next-step**
 - 2026-12-27 20:58 UTC: relay-gate asked **next-step**
@@ -51,4 +52,3 @@ None.
 - 2026-12-27 19:06 UTC: VonHD via claude review **unfinished**
 - 2026-12-27 18:54 UTC: relay-gate checked **unfinished**
 - 2026-12-27 18:54 UTC: VonHD via chatgpt-codex-connector submit **unfinished**
-- 2026-12-27 18:52 UTC: VonHD via chatgpt-codex-connector claim **unfinished**
