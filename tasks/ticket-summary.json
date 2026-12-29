@@ -1,7 +1,11 @@
 {
  "acceptance": "from copy import deepcopy\nfrom datetime import date\n\nfrom teamplan.tickets import count_open, overdue, summary\n\nTODAY = date(2026, 3, 10)\n\n\ndef ticket(id, state, day):\n    return dict(id=id, state=state, due=date(2026, 3, day))\n\n\nTICKETS = [ticket(\"K\", \"open\", 10), ticket(\"D\", \"open\", 9), ticket(\"B\", \"closed\", 1), ticket(\"C\", \"open\", 9), ticket(\"Z\", \"open\", 11)]\n\n\ndef test_open_tickets_are_counted():\n    before = deepcopy(TICKETS)\n    assert count_open(TICKETS) == 4\n    assert count_open([]) == 0\n    assert TICKETS == before\n\n\ndef test_overdue_includes_today_and_sorts_by_date_then_id():\n    before = deepcopy(TICKETS)\n    assert overdue(TICKETS, TODAY) == [\"C\", \"D\", \"K\"]\n    assert TICKETS == before\n\n\ndef test_summary():\n    assert summary(TICKETS, TODAY) == \"4 open, 3 overdue: C, D (+1 more)\"\n    assert summary([ticket(\"Z\", \"open\", 11)], TODAY) == \"1 open, none overdue\"\n\ndef test_phone_preview_boundaries():\n    items = [ticket(name, \"open\", 9) for name in \"DCBA\"]\n    before = deepcopy(items)\n    assert summary([], TODAY) == \"0 open, none overdue\"\n    assert summary(items[:1], TODAY) == \"1 open, 1 overdue: D\"\n    assert summary(items[:2], TODAY) == \"2 open, 2 overdue: C, D\"\n    assert summary(items, TODAY) == \"4 open, 4 overdue: A, B (+2 more)\"\n    assert overdue(items, TODAY) == [\"A\", \"B\", \"C\", \"D\"]\n    assert items == before\n",
  "approved": null,
- "asked": null,
+ "asked": {
+  "at": "2026-12-29T17:03:14Z",
+  "commit": "0986c05cfe4a03dd10d674efb5b75a512c8f028a",
+  "id": 8193241155
+ },
  "attempt": 2,
  "author": "VonHD via claude",
  "commit": "0986c05cfe4a03dd10d674efb5b75a512c8f028a",
@@ -25,7 +29,7 @@
  "review": null,
  "revision": 1,
  "run": "8155e7ce0ea04dec8dbd97d85b4e1e7f",
- "seq": 7,
+ "seq": 8,
  "slanted": null,
  "spec": "Made-up exercise, never to be merged. Add `demo/src/teamplan/tickets.py` with three functions. Commit and push after each one.\n\nA ticket is a dict with `id`, `state` (`open` or `closed`) and `due` (a `datetime.date`).\n\n1. `count_open(tickets)`: how many tickets are open.\n2. `overdue(tickets, today)`: the ids of open tickets that are due today or earlier, earliest due date first, then by id.\n3. `summary(tickets, today)`: one line for a phone. With none overdue: `3 open, none overdue`. Otherwise show the full counts and up to the first two overdue ids in overdue order. Examples: `3 open, 1 overdue: A`, `3 open, 2 overdue: A, B`. If more remain, append ` (+N more)` where N counts omitted ids, e.g. `5 open, 4 overdue: A, B (+2 more)`. Keep overdue itself complete.\n\nNone of them changes the caller's data. Only the standard library.",
  "state": "checked",
