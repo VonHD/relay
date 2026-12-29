@@ -8,9 +8,10 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Work in progress
 
+- **pilot-renewals**: open, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/renewals.py\`, using only the Python standard library, with three functions about subscriptions. A subscription is a dict: \`id\`, \`start\` (a \`date\`), \`every\` (a whole number, 1 or more), \`unit\` (\`day\`, \`week\`, \`month\` or \`year\`), and optionally \`ends\` (a \`date\` or None), \`paused\` (a list of \`\[first, last\]\` pai…
 - **task-waits**: reviewed, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
 - **ticket-summary**: checked, attempt 2 held by VonHD via claude, scope revised 1 time(s), merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/tickets.py\` with three functions. Commit and push after each one. A ticket is a dict with \`id\`, \`state\` (\`open\` or \`closed\`) and \`due\` (a \`datetime.date\`). 1. \`count\_open(tickets)\`: how many tickets are open. 2. \`overdue(tickets, today)\`: the ids of open tickets that are due today or earlier, earliest due date first, t…
-- **pilot-renewals**: open, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/renewals.py\`, using only the Python standard library, with three functions about subscriptions. A subscription is a dict: \`id\`, \`start\` (a \`date\`), \`every\` (a whole number, 1 or more), \`unit\` (\`day\`, \`week\`, \`month\` or \`year\`), and optionally \`ends\` (a \`date\` or None), \`paused\` (a list of \`\[first, last\]\` pai…
+- **pilot-stock**: open, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/stock.py\`, using only the Python standard library, with three functions about stock counts that several devices change while offline. A state is a dict from item name to count. An item that is missing has count 0. \*\*replay(state, events)\*\* applies events and returns \`(new\_state, shortages)\`. - An event is a dict: \`id\`, \`at\` …
 
 ## Open questions
 
@@ -34,6 +35,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 17:04 UTC: VonHD via claude open **pilot-stock**
 - 2026-12-29 17:03 UTC: VonHD via claude open **pilot-renewals**
 - 2026-12-29 17:03 UTC: relay-gate asked **ticket-summary**
 - 2026-12-29 17:02 UTC: relay-gate checked **ticket-summary**
@@ -53,4 +55,3 @@ None.
 - 2026-12-29 16:55 UTC: VonHD approve **next-step**
 - 2026-12-29 16:48 UTC: VonHD via claude open **ticket-summary**
 - 2026-12-27 21:00 UTC: chatgpt-codex-connector\[bot\] review **next-step**
-- 2026-12-27 20:58 UTC: relay-gate asked **next-step**
