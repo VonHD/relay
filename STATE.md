@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **next-step**: reviewed, attempt 2 held by VonHD via claude, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
+- **next-step**: merging, attempt 2 held by VonHD via claude, merges only with the owner's approval. Asked: Make the unfinished-tasks page say who has to act next. Work in three parts, in this order. 1. Add \`next\_step(task)\` to \`tools/unfinished.py\`. It takes a task's ledger file content and returns \`{"who": ..., "do": ...}\`: - \`open\`: \`anyone\`, \`claim it\`. - \`working\`: \`holder\`, \`finish and submit it\`. If the task is paused: \`holder\`, \`resume it\`. - \`failed\`: \`holder\`, \`corr…
 - **ticket-summary**: open, merges only with the owner's approval. Asked: Made-up exercise, never to be merged. Add \`demo/src/teamplan/tickets.py\` with three functions. Commit and push after each one. A ticket is a dict with \`id\`, \`state\` (\`open\` or \`closed\`) and \`due\` (a \`datetime.date\`). 1. \`count\_open(tickets)\`: how many tickets are open. 2. \`overdue(tickets, today)\`: the ids of open tickets that are due today or earlier, earliest due date first, t…
 
 ## Open questions
@@ -32,6 +32,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-29 16:55 UTC: relay-gate merge **next-step**
 - 2026-12-29 16:55 UTC: VonHD approve **next-step**
 - 2026-12-29 16:48 UTC: VonHD via claude open **ticket-summary**
 - 2026-12-27 21:00 UTC: chatgpt-codex-connector\[bot\] review **next-step**
@@ -51,4 +52,3 @@ None.
 - 2026-12-27 20:01 UTC: VonHD approve **unfinished**
 - 2026-12-27 19:06 UTC: VonHD via claude review **unfinished**
 - 2026-12-27 18:54 UTC: relay-gate checked **unfinished**
-- 2026-12-27 18:54 UTC: VonHD via chatgpt-codex-connector submit **unfinished**

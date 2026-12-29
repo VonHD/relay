@@ -39,8 +39,8 @@
  },
  "revision": 0,
  "run": "51077da6fed347eaaca6e17e200717b3",
- "seq": 13,
+ "seq": 14,
  "slanted": null,
  "spec": "Make the unfinished-tasks page say who has to act next. Work in three parts, in this order.\n\n1. Add `next_step(task)` to `tools/unfinished.py`. It takes a task's ledger file content and returns `{\"who\": ..., \"do\": ...}`:\n   - `open`: `anyone`, `claim it`.\n   - `working`: `holder`, `finish and submit it`. If the task is paused: `holder`, `resume it`.\n   - `failed`: `holder`, `correct it and submit again`. If the task is paused: `holder`, `resume it`.\n   - `checking` or `merging`: `gate`, `wait for it`.\n   - `checked`: `reviewer`, `review it`.\n   - `reviewed`: `owner`, `approve it` when the task needs the owner and has no approval for its current commit. Otherwise `gate`, `wait for it`.\n   - `escalated`: `owner`, `reopen it with a new plan, or cancel it`.\n   - Any other state raises `ValueError` that names the state.\n2. Add `duration(seconds)`: the two largest units as text, such as `2 d 3 h`, `4 h 5 min` or `6 min`. Only two neighbouring units are shown, so one day and one minute is `1 d`. Leave out a unit that is zero, and give `less than 1 min` below a minute. Use days, hours and minutes only, always rounding down.\n3. Change the printed page. First a section `## Waiting on the owner` with those tasks, or `Nothing.`. Then the table, with a `Next` column (`who: do`) and readable idle times. Update `tools/README.md`.\n\n`unfinished()` keeps its result exactly as it is. No gate changes, only the standard library.",
- "state": "reviewed"
+ "state": "merging"
 }
