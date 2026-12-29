@@ -1,0 +1,24 @@
+{
+ "acceptance": "from datetime import date as D\n\nfrom teamplan.renewals import dates, reminders, total\n\nGYM = {\"id\": \"gym\", \"start\": D(2027, 1, 31), \"every\": 1, \"unit\": \"month\", \"prices\": [(D(2027, 1, 1), 100), (D(2027, 3, 1), 300)]}\n\n\ndef test_dates():\n    assert dates(GYM, D(2027, 3, 31)) == [D(2027, 1, 31), D(2027, 2, 28), D(2027, 3, 31)]\n\n\ndef test_reminders():\n    assert reminders([GYM], set(), D(2027, 1, 30)) == [(\"gym\", D(2027, 1, 31))]\n    assert reminders([GYM], {(\"gym\", D(2027, 1, 31))}, D(2027, 1, 30)) == []\n\n\ndef test_total():\n    assert total([GYM], D(2027, 1, 1), D(2027, 3, 31)) == {\"gym\": 500}\n",
+ "approved": null,
+ "attempt": 0,
+ "author": null,
+ "commit": null,
+ "corrections": 0,
+ "evidence": null,
+ "max_corrections": 2,
+ "merged": null,
+ "min_tests": 3,
+ "needs_owner": true,
+ "paths": [
+  "demo/src/teamplan/renewals.py"
+ ],
+ "paused": null,
+ "production": false,
+ "review": null,
+ "revision": 0,
+ "run": null,
+ "seq": 1,
+ "spec": "Made-up exercise, never to be merged. Add `demo/src/teamplan/renewals.py`, using only the Python standard library, with three functions about subscriptions. A subscription is a dict: `id`, `start` (a `date`), `every` (a whole number, 1 or more), `unit` (`day`, `week`, `month` or `year`), and optionally `ends` (a `date` or None), `paused` (a list of `[first, last]` pairs of dates) and `prices` (a list of `(from_date, cents)` pairs in any order).\n\n**dates(sub, until)** returns the list of charge dates from `start` up to and including `until`.\n- The first charge is on `start`, then every `every` units. A month or year without that day uses the month's last day, and later charges go back to the original day: monthly from 31 January gives 28 or 29 February, then 31 March.\n- `ends` is the last day on which a charge can happen.\n- A charge on a paused day, first and last included, is left out. It isn't moved, and later charges stay where they were. Pairs may overlap.\n- `until` can be as late as `date.max`.\n- Raise `ValueError` for `every` that isn't a whole number of 1 or more, an unknown `unit`, `ends` before `start`, and a pause whose first day is after its last. `True` isn't a whole number. A `datetime` isn't a date: raise `ValueError` for one in `start`, `ends`, `paused` or `until`.\n\n**reminders(subs, sent, today, days_before=3)** returns a list of `(id, charge date)` for every charge that is at least 0 and at most `days_before` days after `today` and isn't in `sent`, a set of such pairs.\n- Sorted by date, ties in the order of `subs`.\n- Raise `ValueError` if two subscriptions have the same `id`.\n- 2,000 daily subscriptions that started in 1970 take under two seconds.\n\n**total(subs, first, last)** returns a dict from each `id` to the cents charged from `first` to `last`, both included, with 0 for a subscription without charges in that time.\n- A charge costs the price with the latest `from_date` on or before its date.\n- Raise `ValueError` if a charge in that time has no price yet. A missing price that no charge needs is fine.\n\nNone of the functions changes its arguments.",
+ "state": "open"
+}
