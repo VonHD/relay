@@ -20,18 +20,24 @@
  "max_corrections": 2,
  "merged": null,
  "min_tests": 4,
- "needs_owner": false,
+ "needs_owner": true,
  "paths": [
   "tools/waits.py",
   "tools/README.md"
  ],
  "paused": null,
  "production": false,
- "review": null,
+ "review": {
+  "by": "chatgpt-codex-connector[bot]",
+  "commit": "ece827a47d02a848d27a4c4d15de3dd9dbaa472d",
+  "findings": [],
+  "provider": "openai",
+  "verdict": "accept"
+ },
  "revision": 0,
  "run": "39e29aa4e4c142d1af3fea46564dfdb0",
- "seq": 5,
+ "seq": 6,
  "slanted": null,
  "spec": "Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time.\n\nAdd `tools/waits.py` with a pure function `waits(events, now)`. `events` is what `Gate.history()` returns: a list of dictionaries in ledger order with at least `at` (ISO 8601 with an offset), `folder`, `name`, `actor`, `op` and `state`. `now` is an aware datetime.\n\nIt returns one dictionary per task (`folder` is `tasks`), in the order the tasks were opened, with these keys:\n- `name`, and `state` after the last event.\n- `seconds`: a dictionary with exactly the keys `nobody`, `worker`, `gate`, `reviewer` and `owner`, each a whole number of seconds. The time after an event belongs to whoever had to act in the state it left behind: `open` to `nobody`, `working` and `failed` to `worker`, `checking` and `merging` to `gate`, `checked` to `reviewer`, `reviewed` and `escalated` to `owner`. It runs until that task's next event, or until `now` for its last event. Nothing is counted after `merged` or `cancelled`. Events of other tasks and of notes change nothing.\n- `corrections`: how often a `checked` or `review` event left the task `failed` or `escalated`.\n- `handoffs`: the number of `takeover` events.\n\nA state that is not listed above raises ValueError.\n\nRunning `python3 -m tools.waits` prints a Markdown table of all tasks in the fetched ledger, with a last row of totals named `Total`, and exits with a clear message in a shallow clone, like `tools/report.py`. Put the table in a function `markdown(rows)` that returns one string. Describe the tool in `tools/README.md`, and say there that the time counted for `owner` includes the time before the owner has seen the request, and that `worker` includes pauses.",
- "state": "checked"
+ "state": "reviewed"
 }
