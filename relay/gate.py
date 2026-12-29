@@ -25,8 +25,8 @@ ACCEPTANCE = "relay_acceptance/test_acceptance.py"
 
 
 NOTE_OPS = ("note", "confirm", "settle")
-TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel", "undo")
-DELEGATION_OPS = ("delegate", "revoke", "undo-all")
+TASK_OPS = ("open", "claim", "resume", "suspend", "revise", "submit", "review", "approve", "takeover", "cancel")
+DELEGATION_OPS = ("delegate", "revoke")
 FOLDERS = ("tasks", "notes", "delegations", "changes")
 
 
@@ -63,12 +63,16 @@ class Gate:
             raise RuntimeError(f"git {args[0]}: {r.stderr.decode().strip()}")
         return r.stdout if raw else r.stdout.decode().strip()
 
+    def remote_commit(self, ref):
+        """ls-remote also lists refs that only end in this name, such as refs/heads/x/refs/heads/main."""
+        rows = (r.split("\t") for r in self.git("ls-remote", self.remote, ref).splitlines())
+        return next((commit for commit, name in rows if name == ref), None)
+
     def fetch(self, ref):
         """The remote's current commit for ref, fetched, or None if it does not exist."""
-        out = self.git("ls-remote", self.remote, ref)
-        if not out:
+        commit = self.remote_commit(ref)
+        if not commit:
             return None
-        commit = out.split()[0]
         self.git("fetch", "-q", "--no-tags", self.remote, f"+{ref}:refs/relay/seen/{ref.removeprefix('refs/heads/')}")
         return commit
 
@@ -76,7 +80,7 @@ class Gate:
         r = subprocess.run(["git", "--git-dir", str(self.dir), "push", "-q", "--porcelain", f"--force-with-lease={ref}:{expect or ''}", self.remote, f"{commit}:{ref}"], capture_output=True, text=True)
         if r.returncode:
             lost = any(w in r.stdout + r.stderr for w in ("stale info", "fetch first", "non-fast-forward", "cannot lock ref", "failed to update ref", "reference already exists"))
-            if lost or self.git("ls-remote", self.remote, ref).split("\t")[0] != (expect or ""):
+            if lost or self.remote_commit(ref) != (expect or None):
                 raise Conflict(ref)
             raise RuntimeError(f"push to {ref} refused: {r.stderr.strip()}")
 
@@ -176,13 +180,12 @@ class Gate:
             args["run"] = uuid.uuid4().hex
         if op == "submit" and "commit" not in args:
             args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
+        # The owner may have changed their mind since. Neither has a task whose later history would show it.
+        need(not written or op not in ("delegate", "adopt"), f"a rerun can't {op} anything; send a new comment")
         if op == "delegate":
             args.setdefault("at", clock())
-        if op == "undo":
-            t = self.task(task)
-            need(t["state"] != "merged" or not t.get("before") or self.without(t, self.fetch(MAIN)), "later work changed the same lines, so undo it by hand")
         if op == "adopt":
-            return self.adopt(actor, task, args, request, written)
+            return self.adopt(actor, task, args, request)
         new = self.record(task, actor, op, args, request, written)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
@@ -210,10 +213,10 @@ class Gate:
             if t["state"] == "checking":
                 t = self.record(task, self.me, "checked", {**{k: t[k] for k in ("commit", "attempt", "revision")}, **self.check(task, t)})
             if t["state"] == "reviewed":            # refused while the owner still has to approve
-                t = self.record(task, self.me, "merge", {"before": self.fetch(MAIN)})
+                t = self.record(task, self.me, "merge", {})
         except Refused:                         # another gate process already did this step
             t = self.task(task)
-        return self.finish_merge(task, t) if t["state"] == "merging" else self.finish_undo(task, t) if t["state"] == "undoing" else t
+        return self.finish_merge(task, t) if t["state"] == "merging" else t
 
     def finish_merge(self, task, t):
         for _ in range(5):
@@ -223,8 +226,6 @@ class Gate:
                 op = "merged"
             elif not self.is_ancestor(main, t["commit"]):
                 op = "outdated"
-            elif main != t["before"] or t.get("delegation") and not rules.active(self.policy(), self.read(t["delegation"], self.fetch(LEDGER), "delegations"), clock()):
-                op = "withdrawn"
             else:
                 try:
                     self.push(t["commit"], MAIN, main)
@@ -232,75 +233,23 @@ class Gate:
                     continue
                 op = "merged"
             try:
-                t = self.record(task, self.me, op, {"commit": t["commit"]})
-            except Refused:
-                return self.task(task)
-            return self.advance(task) if op == "withdrawn" else t
-        raise RuntimeError("main keeps moving")
-
-    def without(self, t, main):
-        """The files of main with this task's merge taken out again, or None if later work is in the way."""
-        r = subprocess.run(["git", "--git-dir", str(self.dir), "merge-tree", "--write-tree", f"--merge-base={t['merged']}", main, t["before"]], capture_output=True, text=True)
-        need(r.returncode in (0, 1), f"cannot undo: {r.stderr.strip()[:200]}")
-        return r.stdout.split()[0] if r.returncode == 0 else None
-
-    def finish_undo(self, task, t):
-        """A new commit that takes the change out. History is never rewritten."""
-        for _ in range(5):
-            main = self.fetch(MAIN)
-            t = self.task(task)         # after main: whatever undo is in main was recorded before it got there
-            if t["state"] != "undoing":
-                return t
-            new = next((c for c in t.get("undo", []) if self.is_ancestor(c, main)), None)
-            if not new:
-                tree = self.without(t, main)
-                need(tree, "later work changed the same lines, so undo it by hand")
-                new = self.git("commit-tree", tree, "-p", main, stdin=f"Undo {task}\n\nTakes out {t['merged']}.\n".encode())
-                try:
-                    self.record(task, self.me, "taking_out", {"commit": new})
-                except Refused:
-                    return self.task(task)
-                try:
-                    self.push(new, MAIN, main)
-                except Conflict:
-                    continue
-            try:
-                return self.record(task, self.me, "undone", {"commit": new})
+                return self.record(task, self.me, op, {"commit": t["commit"]})
             except Refused:
                 return self.task(task)
         raise RuntimeError("main keeps moving")
 
-    def undo_all(self, actor, name):
-        """After `undo-all` was recorded: take out everything merged under that delegation, newest first.
-        Safe to repeat. Returns what was undone and what needs a person."""
-        done, left = [], []
-        for task, t in self.tasks().items():        # the gate may have stopped halfway through a merge
-            if t.get("delegation") == name and t["state"] == "merging":
-                self.advance(task)
-        for e in reversed([e for e in self.history() if e["op"] == "merged"]):
-            t = self.task(e["name"])
-            if t.get("delegation") == name and t["state"] in ("merged", "undoing"):
-                try:
-                    if t["state"] == "merged":
-                        self.do(actor, "undo", e["name"])
-                    self.advance(e["name"])
-                    done.append(e["name"])
-                except Refused:
-                    left.append(e["name"])
-        return {"undone": done, "by_hand": left}
-
-    def adopt(self, actor, number, args, request, written):
+    def adopt(self, actor, number, args, request):
         """Put the owner's chosen commit of a pull request on main. Nothing about it is judged here: the
         owner's comment, on that exact commit, is the whole authority."""
         rules.apply_change(self.policy(), None, actor, "adopt", args)
-        need(not written, "a rerun can't adopt anything; send a new comment")
         need(number.isdecimal(), "name the pull request by its number")
         main, head = self.fetch(MAIN), self.fetch(f"refs/pull/{number}/head")
         need(head == args["commit"], "that is not the pull request's latest commit")
         need(not self.is_ancestor(head, main), "this is already in main")
         need(self.is_ancestor(main, head), "main has moved; bring the pull request up to date, look again and send its new commit")
+        done = self.record(number, actor, "adopt", args, request)       # first, because the change may touch the policy itself
         self.push(head, MAIN, main)
-        return self.record(number, actor, "adopt", args, request)
+        return done
 
     def check(self, task, t):
         """Run the project's checks on exactly this commit. The code under test is not trusted."""

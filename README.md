@@ -52,11 +52,12 @@ The owner can let reviewed work merge without waiting, for a limited time. One c
 - `policy.json` holds the most it can ever cover: 24 hours, 10 merges, `demo/` and `tools/`. The gate, the workflows, files that steer agents, the owner's paths, production work and any task marked `needs_owner` always wait for the owner.
 - `automatic_review` says whether a clean result from an automatic reviewer is enough. That is weaker than a review by an agent, because an author who tries can influence how it was asked for (see above).
 - Every such merge is recorded with the delegation's name and never as the owner's approval. `STATE.md` lists them.
-- `/relay undo TASK` takes one merge out again, and `/relay undo-all friday-night` ends the delegation and takes out all of them. Both add new commits, only the owner can use them, and they refuse where later work changed the same lines. Tests are not run again on the result.
+- A merge is decided in the same ledger entry that checks the delegation. Ending the delegation stops every later one, but not a merge that is already being pushed.
+- To take a merge back, an assistant opens a pull request that reverts it, and the owner adopts that commit as below. Nothing is rewritten.
 
 ## Changing the gate
 
-`/relay adopt 12 <full commit id>`, from the owner only, puts that exact commit of pull request 12 on `main`. The lock stays on. It is refused if the pull request has a newer commit or `main` has moved. The gate judges nothing else about it, so the owner should first see an independent review.
+`/relay adopt 12 <full commit id>`, from the owner only, puts that exact commit of pull request 12 on `main`. It also works for a revert. The lock stays on. It is refused if the pull request has a newer commit or `main` has moved. The gate judges nothing else about it, so the owner should first see an independent review.
 
 ## Shared state
 

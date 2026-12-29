@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ALWAYS_PROTECTED = ("relay/", ".github/")
-FINISHED = ("merged", "cancelled", "undoing", "undone")
+FINISHED = ("merged", "cancelled")
 
 
 class Refused(Exception):
@@ -184,41 +184,13 @@ def merge(policy, t, actor, a):
     if (t["needs_owner"] or policy.get("owner_approves")) and (t["approved"] or {}).get("commit") != t["commit"]:
         t["delegation"] = delegated(policy, t, a.get("delegations", {}), a.get("tasks", {}), a.get("now"))
         need(t["delegation"], "waiting for the owner to approve this commit")
-    t.update(state="merging", before=a.get("before"))
-
-
-def withdrawn(policy, t, actor, a):
-    """The merge was decided but has not happened, and its delegation ended or main moved. Decide again."""
-    role(policy, actor, "gate")
-    need(t["state"] == "merging", "not merging")
-    t.update(state="reviewed", delegation=None, before=None)
+    t["state"] = "merging"
 
 
 def merged(policy, t, actor, a):
     role(policy, actor, "gate")
     need(t["state"] == "merging" and a["commit"] == t["commit"], "not merging this commit")
     t.update(state="merged", merged=a["commit"])
-
-
-def undo(policy, t, actor, a):
-    role(policy, actor, "owner")
-    need(t["state"] == "merged", f"nothing to undo while {t['state']}")
-    need(t.get("before"), "the ledger does not say what main was before this merge, so undo it by hand")
-    t["state"] = "undoing"
-
-
-def taking_out(policy, t, actor, a):
-    """A commit about to be pushed. If the gate stops there, it can tell later whether the undo happened.
-    All are kept, because two gate processes may each prepare one."""
-    role(policy, actor, "gate")
-    need(t["state"] == "undoing", "not undoing")
-    t["undo"] = [*t.get("undo", []), a["commit"]]
-
-
-def undone(policy, t, actor, a):
-    role(policy, actor, "gate")
-    need(t["state"] == "undoing", "not undoing")
-    t.update(state="undone", undone=a["commit"])
 
 
 def outdated(policy, t, actor, a):
@@ -245,7 +217,7 @@ def cancel(policy, t, actor, a):
     t["state"] = "cancelled"
 
 
-OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, asked, review, approve, merge, withdrawn, merged, undo, taking_out, undone, outdated, takeover, cancel)}
+OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, asked, review, approve, merge, merged, outdated, takeover, cancel)}
 
 
 def apply(policy, task, actor, op, args):
@@ -274,7 +246,9 @@ def active(policy, d, now):
 
 def delegated(policy, t, delegations, tasks, now):
     """The delegation that lets this reviewed task merge without the owner's approval, or None.
-    It replaces only that approval. Checks, scope, corrections and review by another provider stay as they are."""
+    It replaces only that approval. Checks, scope, corrections and review by another provider stay as they are.
+    This is decided once, in the same write that starts the merge. Ending the delegation later doesn't call it back,
+    because by then the gate may already have pushed it."""
     if t.get("reserved", True) or t["production"] or touches_owner_paths(policy, t["paths"]):
         return None
     by = policy["actors"].get(t["review"]["by"], {})
@@ -309,14 +283,10 @@ def apply_delegation(policy, d, actor, op, a):
             return {**terms, "by": actor, "at": a["at"], "until": until.isoformat(), "ended": None, "seq": 1}
         need(d is not None, "no such delegation")
         new = deepcopy(d)
-        if op == "revoke":
-            role(policy, actor, "owner", "coordinator")     # stopping early is always safe
-            need(not d["ended"], "it was already ended")
-        elif op == "undo-all":
-            role(policy, actor, "owner")
-        else:
-            raise Refused(f"unknown operation {op}")
-        new["ended"] = d["ended"] or {"by": actor, "at": a["now"]}
+        need(op == "revoke", f"unknown operation {op}")
+        role(policy, actor, "owner", "coordinator")         # stopping early is always safe
+        need(not d["ended"], "it was already ended")
+        new["ended"] = {"by": actor, "at": a["now"]}
         new["seq"] += 1
         return new
     except (KeyError, TypeError, ValueError) as e:
@@ -324,7 +294,7 @@ def apply_delegation(policy, d, actor, op, a):
 
 
 def apply_change(policy, c, actor, op, a):
-    """The owner puts one exact commit of a pull request on main. This is how the gate itself changes."""
+    """The owner wants one exact commit of a pull request on main. This is how the gate itself changes."""
     role(policy, actor, "owner")
     need(COMMIT.fullmatch(str(a.get("commit"))), "needs the full commit id, all 40 characters")
     return {"state": "adopted", "commit": a["commit"], "by": actor, "seq": c["seq"] + 1 if c else 1}

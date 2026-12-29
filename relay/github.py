@@ -78,7 +78,7 @@ def handle(gate, comment, rerun=False):
                 d = gate.do(who, op, task, **sent, **args)
             except Repeated:
                 d = gate.all("delegations", gate.fetch(LEDGER))[task]
-            result = gate.undo_all(who, task) if op == "undo-all" else {k: d[k] for k in ("paths", "merges", "automatic_review", "until")}
+            result = {k: d[k] for k in ("paths", "merges", "automatic_review", "until")}
             return {"ok": True, "result": result, "state": "ended" if d["ended"] else f"delegated until {d['until'][:16].replace('T', ' ')} UTC", "commit": None, "evidence": None}
         if op == "adopt":
             c = gate.do(who, op, task, **sent, commit=commit)

@@ -26,7 +26,7 @@ def report(events, owners, now):
         if history[0]["op"] != "open":
             raise ValueError(f"Incomplete history for {name}. Fetch the full ledger.")
         last = history[-1]
-        finished = last["state"] in ("merged", "cancelled", "undone")
+        finished = last["state"] in ("merged", "cancelled")
         end = timestamp(last) if finished else now
         rows.append({
             "name": name,

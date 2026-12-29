@@ -61,8 +61,8 @@ def delegation_line(name, d, tasks):
     return f"**{name}**: until {d['until'][:16].replace('T', ' ')} UTC, reviewed work in {line(', '.join(d['paths']))} merges without the owner. {used} of {d['merges']} merges used; {kinds}. To stop it: `/relay revoke {name}`"
 
 
-def undo_line(name, t):
-    return f"**{name}**: merged as `{t['merged'][:7]}` under delegation {t['delegation']}, reviewed by {line(t['review']['by'])}. The owner has not approved it. To take it out: `/relay undo {name}`"
+def unseen_line(name, t):
+    return f"**{name}**: merged as `{t['merged'][:7]}` under delegation {t['delegation']}, reviewed by {line(t['review']['by'])}. The owner has not approved it"
 
 
 def current(tables, now):
@@ -74,7 +74,7 @@ def current(tables, now):
         *section("Waiting on the owner", list(waiting(tasks, notes))),
         *section("Work in progress", [task_line(k, t) for k, t in tasks.items() if t["state"] not in FINISHED]),
         *section("Delegated by the owner", [delegation_line(k, d, tasks) for k, d in open_now.items()], "Nothing. Every merge that needs the owner waits for the owner."),
-        *section("Merged under a delegation", [undo_line(k, t) for k, t in tasks.items() if t["state"] == "merged" and t.get("delegation")]),
+        *section("Merged under a delegation", [unseen_line(k, t) for k, t in tasks.items() if t["state"] == "merged" and t.get("delegation")]),
         *section("Open questions", pick("question")),
         *section("Decisions and commitments", pick("decision", "commitment")),
         *section("Facts", pick("fact")),

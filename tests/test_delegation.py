@@ -1,10 +1,9 @@
-"""Work that merges while the owner is away, how it ends, and how it is taken back."""
+"""Work that merges while the owner is away, how that ends, and how the owner changes main directly."""
 import json
-import sys
 import time
 
 import pytest
-from test_gate import GOOD, ROOT, TASK, lab, sh  # noqa: F401
+from test_gate import GOOD, lab, sh  # noqa: F401
 from test_github import comment
 
 from relay import gate as gate_module
@@ -62,7 +61,7 @@ def test_a_delegated_merge_is_never_recorded_as_the_owners_approval(away):
     assert t["state"] == "merged" and away.main() == c
     assert t["approved"] is None and t["delegation"] == "night"
     assert [e["delegation"] for e in away.gate.history() if e["op"] == "merge"] == ["night"]
-    assert "The owner has not approved it" in page(away) and "/relay undo T" in page(away) and "1 of 2 merges used" in page(away)
+    assert "The owner has not approved it" in page(away) and "1 of 2 merges used" in page(away)
 
 
 def test_only_the_owner_delegates_and_only_within_the_policy(away):
@@ -80,7 +79,7 @@ def test_only_the_owner_delegates_and_only_within_the_policy(away):
     d(paths=[], match="relative")
     d(extra=1, match="exactly")
     away.refused("owner", "delegate", "night", hours=8, match="exactly")
-    away.refused("codex", "undo-all", "night", match="no such")
+    away.refused("codex", "revoke", "night", match="no such")
     away.gate.do("owner", "delegate", "night", **TERMS)
     d(match="used before")
 
@@ -159,152 +158,32 @@ def test_the_number_of_merges_is_a_limit(away):
     assert [away.gate.task(x)["state"] for x in "AB"] == ["merged", "reviewed"]
 
 
-def test_ending_it_stops_a_merge_that_was_decided_but_not_done(away, monkeypatch):
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    before = away.main()
-    _, c, _ = away.deliver()
-    away.gate.do("codex", "review", "T", commit=c, verdict="accept")
-    monkeypatch.setattr(Gate, "finish_merge", lambda self, task, t: t)
-    assert away.gate.advance("T")["state"] == "merging"
-    monkeypatch.undo()
-    away.gate.do("claude", "revoke", "night")
-    t = away.new_gate().advance("T")
-    assert t["state"] == "reviewed" and t["delegation"] is None and away.main() == before
-    assert away.gate.advance("T")["state"] == "reviewed"
-
-
-def test_the_owner_takes_back_one_change(away):
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    two(away)
-    b = away.main()
-    away.refused("claude", "undo", "A", match="not owner")
-    away.gate.do("owner", "undo", "A")
-    assert away.gate.advance("A")["state"] == "undone"
-    assert sh("git", "--git-dir", away.origin, "ls-tree", "--name-only", "main", "src/").split() == ["src/app.py", "src/b.py"]
-    assert sh("git", "--git-dir", away.origin, "rev-parse", "main^") == b          # added on top, nothing rewritten
-    away.refused("owner", "undo", "A", match="nothing to undo")
-    assert "**A**: merged as" not in page(away)
-
-
-def test_undo_refuses_when_later_work_is_in_the_way(away):
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    finish(away)
-    finish(away, "U", {"src/value.py": "def value():\n    return 7  # still\n"})
-    before = away.main()
-    away.refused("owner", "undo", "T", match="by hand")
-    assert away.gate.task("T")["state"] == "merged" and away.main() == before
-
-
-def stop_at(monkeypatch, *ops):
-    """The gate dies just before it records one of these."""
-    real = Gate.record
-
-    def record(self, name, actor, op, *a, **k):
-        if op in ops:
-            raise KeyboardInterrupt
-        return real(self, name, actor, op, *a, **k)
-    monkeypatch.setattr(Gate, "record", record)
-
-
-def test_an_interrupted_undo_is_finished_once(away, monkeypatch):
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    finish(away)
-    away.gate.do("owner", "undo", "T")
-    stop_at(monkeypatch, "undone")
-    with pytest.raises(KeyboardInterrupt):
-        away.gate.advance("T")
-    monkeypatch.undo()
-    # Meanwhile a new task brings the same file back. Finishing the undo must leave that alone.
-    assert finish(away, "U")[1]["state"] == "merged"
-    pushed = away.main()
-    assert away.new_gate().advance("T")["state"] == "undone" and away.main() == pushed
-    assert "return 7" in show(away, "src/value.py")
-
-
-@pytest.mark.parametrize("pushed", [True, False])
-def test_undo_all_includes_a_merge_that_was_interrupted(away, monkeypatch, pushed):
-    say, first = accounts(away), away.main()
-    say("/relay delegate night\n" + json.dumps(TERMS))
-    if pushed:
-        stop_at(monkeypatch, "merged")
-    else:
-        monkeypatch.setattr(Gate, "push", lambda self, c, ref, expect, real=Gate.push: real(self, c, ref, expect) if ref == LEDGER else (_ for _ in ()).throw(KeyboardInterrupt))
-    with pytest.raises(KeyboardInterrupt):
-        finish(away)
-    monkeypatch.undo()
-    assert (away.main() != first) == pushed
-    assert say("/relay undo-all night")["result"] == {"undone": ["T"] if pushed else [], "by_hand": []}
-    assert away.gate.task("T")["state"] == ("undone" if pushed else "reviewed")
-    assert sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
-
-
-def test_two_gates_undoing_together_do_not_forget_which_undo_was_pushed(away, monkeypatch):
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    finish(away)
-    away.gate.do("owner", "undo", "T")
-    other, real, once = away.new_gate(), Gate.push, []
-
-    def push(self, commit, ref, expect):        # the other gate prepares its own undo just before ours is pushed
-        if ref == gate_module.MAIN and not once:
-            once.append(1)
-            with monkeypatch.context() as m:
-                m.setattr(Gate, "push", lambda self, c, ref, e: real(self, c, ref, e) if ref == LEDGER else (_ for _ in ()).throw(KeyboardInterrupt))
-                with pytest.raises(KeyboardInterrupt):
-                    other.advance("T")
-        return real(self, commit, ref, expect)
-    monkeypatch.setattr(Gate, "push", push)
-    stop_at(monkeypatch, "undone")
-    with pytest.raises(KeyboardInterrupt):
-        away.gate.advance("T")
-    monkeypatch.undo()
-    assert len(away.gate.task("T")["undo"]) == 2 and finish(away, "U")[1]["state"] == "merged"
-    pushed = away.main()
-    assert away.new_gate().advance("T")["state"] == "undone" and away.main() == pushed
-
-
-def test_the_command_line_undoes_everything_too(away):
-    first = away.main()
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    finish(away)
-    out = sh(sys.executable, "-m", "relay", "--remote", away.origin, "--dir", str(away.tmp / "cli.git"), "--actor", "owner", "undo-all", "night", cwd=ROOT)
-    assert json.loads(out) == {"undone": ["T"], "by_hand": []} and sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
-
-
 def accounts(lab):  # noqa: F811
     p = json.loads((lab.tmp / "seed/relay/policy.json").read_text())["actors"]
     lab.set_policy(actors={"human": p["owner"], "human via claude": p["claude"], "codex": p["codex"]})
     return lambda text, app=None, **k: github.handle(lab.gate, comment("human", text, app), **k)
 
 
-def test_one_comment_starts_it_and_one_takes_everything_back(away):
-    say, start = accounts(away), away.main
-    first = start()
+def test_one_comment_starts_it(away):
+    say = accounts(away)
     text = "/relay delegate night\n" + json.dumps(TERMS)
     assert "not owner" in say(text, "claude")["refused"]
     out = say(text)
     assert out["ok"] and out["state"].startswith("delegated until") and out["result"]["merges"] == 2
     two(away)
-    assert "not owner" in say("/relay undo-all night", "claude")["refused"]
-    out = say("/relay undo-all night")
-    assert out["state"] == "ended" and out["result"] == {"undone": ["B", "A"], "by_hand": []}
-    assert sh("git", "--git-dir", away.origin, "diff", first, "main") == "" and away.main() != first
+    assert [away.gate.task(x)["state"] for x in "AB"] == ["merged", "merged"]
+    assert say("/relay revoke night", "claude")["state"] == "ended"
+
+
+def test_rerunning_an_old_delegation_starts_nothing(away):
+    """It may have failed the first time, and the owner may have changed their mind since."""
+    assert "rerun" in accounts(away)("/relay delegate night\n" + json.dumps(TERMS), rerun=True)["refused"]
 
 
 def test_the_comment_cannot_set_its_own_clock(away):
     say = accounts(away)
     assert say("/relay delegate night\n" + json.dumps({**TERMS, "at": at(9 * HOUR), "now": at(9 * HOUR)}))["ok"]
     assert away.gate.all("delegations", away.gate.fetch(LEDGER))["night"]["until"] < at(8 * HOUR + 60)
-
-
-def test_undo_all_says_what_it_could_not_undo(away):
-    say = accounts(away)
-    say("/relay delegate night\n" + json.dumps(TERMS))
-    two(away)
-    say("/relay revoke night", "claude")
-    c, t = finish(away, "C", {"src/b.py": "b = 2\n"}, paths=["src/b.py"])
-    assert t["state"] == "reviewed" and say(f"/relay approve C {c[:7]}")["state"] == "merged"
-    assert say("/relay undo-all night")["result"] == {"undone": ["A"], "by_hand": ["B"]}
-    assert show(away, "src/b.py") == "b = 2"
 
 
 def pull(lab, files, n=7):  # noqa: F811
@@ -348,30 +227,61 @@ def test_a_task_opened_before_the_setting_waits_for_the_owner_too(lab):  # noqa:
     assert lab.gate.advance("T")["state"] == "reviewed" and "/relay approve T" in page(lab)
 
 
-def test_a_merge_finished_after_a_crash_can_still_be_undone(away, monkeypatch):
+def stop_at_main(monkeypatch, pushed):
+    """The gate dies just before or just after it pushes main."""
+    real = Gate.push
+
+    def push(self, commit, ref, expect):
+        if ref != gate_module.MAIN:
+            return real(self, commit, ref, expect)
+        if pushed:
+            real(self, commit, ref, expect)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(Gate, "push", push)
+
+
+@pytest.mark.parametrize("pushed", [False, True])
+def test_a_merge_decided_in_time_is_finished_even_if_the_delegation_ends(away, monkeypatch, pushed):
+    """Taking the decision back could not stop a push that is on its way, and the ledger would then deny it."""
     away.gate.do("owner", "delegate", "night", **TERMS)
-    first = away.main()
-    stop_at(monkeypatch, "merged")
+    stop_at_main(monkeypatch, pushed)
     with pytest.raises(KeyboardInterrupt):
         finish(away)
     monkeypatch.undo()
-    assert away.main() != first and away.new_gate().advance("T")["state"] == "merged"
-    away.gate.do("owner", "undo", "T")
-    assert away.gate.advance("T")["state"] == "undone" and sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
+    away.gate.do("claude", "revoke", "night")
+    t = away.new_gate().advance("T")
+    assert t["state"] == "merged" and t["delegation"] == "night" and away.main() == t["commit"]
 
 
-def test_main_moving_between_the_decision_and_the_push_is_decided_again(away, monkeypatch):
-    """Main moved to something the change already contains, so it still fits, but undo must know the right start."""
-    away.gate.do("owner", "delegate", "night", **TERMS)
-    a = away.gate.do("claude", "open", "T", **TASK) and away.gate.do("claude", "claim", "T")
-    middle = away.push(a, {"src/more.py": "m = 1\n"})
-    c = away.push(a, GOOD, src=a["branch"])
-    away.gate.do("claude", "submit", "T", run=a["run"])
-    away.gate.advance("T")
-    away.gate.do("codex", "review", "T", commit=c, verdict="accept")
-    monkeypatch.setattr(Gate, "finish_merge", lambda self, task, t: t)
-    away.gate.advance("T")
+@pytest.mark.parametrize("pushed", [False, True])
+def test_an_interrupted_adoption_is_on_record(away, monkeypatch, pushed):
+    say = accounts(away)
+    p = json.loads((away.tmp / "seed/relay/policy.json").read_text())
+    c = pull(away, {"relay/policy.json": json.dumps({**p, "actors": {}})})       # even one that takes the owner's role away
+    stop_at_main(monkeypatch, pushed)
+    with pytest.raises(KeyboardInterrupt):
+        say(f"/relay adopt 7 {c}")
     monkeypatch.undo()
-    sh("git", "--git-dir", away.origin, "update-ref", "refs/heads/main", middle)
-    t = away.gate.advance("T")
-    assert t["state"] == "merged" and t["before"] == middle and t["delegation"] == "night"
+    assert away.gate.history()[-1]["commit"] == c
+    if not pushed:
+        assert say(f"/relay adopt 7 {c}")["state"] == "on main"
+    assert away.main() == c
+
+
+def test_the_owner_takes_a_delegated_merge_back_by_adopting_a_revert(away):
+    say, first = accounts(away), away.main()
+    say("/relay delegate night\n" + json.dumps(TERMS))
+    finish(away)
+    c = pull(away, {"src/value.py": None})
+    assert say(f"/relay adopt 7 {c}")["state"] == "on main"
+    assert sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
+
+
+def test_a_branch_cannot_pose_as_main_or_the_ledger(away):
+    """git also lists refs that merely end in the name asked for, and sorts this one first."""
+    p = json.loads((away.tmp / "seed/relay/policy.json").read_text())
+    p["actors"]["claude"]["roles"].append("owner")
+    c = away.push({"branch": "a/refs/heads/main"}, {"relay/policy.json": json.dumps(p)})
+    away.gate.git("fetch", "-q", away.origin, c)
+    finish(away)
+    away.refused("claude", "approve", "T", commit=away.gate.task("T")["commit"], match="not owner")
