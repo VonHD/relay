@@ -85,7 +85,11 @@ class Gate:
             raise RuntimeError(f"push to {ref} refused: {r.stderr.strip()}")
 
     def is_ancestor(self, a, b):
-        return subprocess.run(["git", "--git-dir", str(self.dir), "merge-base", "--is-ancestor", a, b]).returncode == 0
+        """Not knowing is an error, not a no: whoever deletes a branch would otherwise decide the answer."""
+        r = subprocess.run(["git", "--git-dir", str(self.dir), "merge-base", "--is-ancestor", a, b], capture_output=True, text=True)
+        if r.returncode not in (0, 1):
+            raise RuntimeError(f"cannot compare {a[:7]} with {b[:7]}: {r.stderr.strip()}")
+        return r.returncode == 0
 
     # -- ledger -----------------------------------------------------------------------------------
     def policy(self):
@@ -123,6 +127,8 @@ class Gate:
             events = self.history(tip) if tip else []
             if request and any(e.get("request") == request for e in events):
                 raise Repeated("this request was already handled")
+            # The owner may have changed their mind since. Neither has a task whose later history would show it.
+            need(not written or op not in ("delegate", "adopt"), f"a rerun can't {op} anything; send a new comment")
             # Whoever can rerun a workflow can replay an old request with its author's authority. One that
             # failed or was refused is not in the ledger, so its age is what shows that it is out of date.
             # Times are whole seconds, so the transport's increasing ids settle the order within one.
@@ -180,12 +186,10 @@ class Gate:
             args["run"] = uuid.uuid4().hex
         if op == "submit" and "commit" not in args:
             args["commit"] = self.fetch(f"refs/heads/{rules.branch(task, self.task(task)['attempt'])}") or ""
-        # The owner may have changed their mind since. Neither has a task whose later history would show it.
-        need(not written or op not in ("delegate", "adopt"), f"a rerun can't {op} anything; send a new comment")
         if op == "delegate":
             args.setdefault("at", clock())
         if op == "adopt":
-            return self.adopt(actor, task, args, request)
+            return self.adopt(actor, task, args, request, written)
         new = self.record(task, actor, op, args, request, written)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
@@ -238,7 +242,7 @@ class Gate:
                 return self.task(task)
         raise RuntimeError("main keeps moving")
 
-    def adopt(self, actor, number, args, request):
+    def adopt(self, actor, number, args, request, written):
         """Put the owner's chosen commit of a pull request on main. Nothing about it is judged here: the
         owner's comment, on that exact commit, is the whole authority."""
         rules.apply_change(self.policy(), None, actor, "adopt", args)
@@ -247,8 +251,11 @@ class Gate:
         need(head == args["commit"], "that is not the pull request's latest commit")
         need(not self.is_ancestor(head, main), "this is already in main")
         need(self.is_ancestor(main, head), "main has moved; bring the pull request up to date, look again and send its new commit")
-        done = self.record(number, actor, "adopt", args, request)       # first, because the change may touch the policy itself
-        self.push(head, MAIN, main)
+        done = self.record(number, actor, "adopt", args, request, written)       # first, because the change may touch the policy itself
+        try:
+            self.push(head, MAIN, main)
+        except Conflict:
+            raise Refused("main moved at the same moment, so nothing was changed; bring the pull request up to date and send its new commit") from None
         return done
 
     def check(self, task, t):

@@ -297,7 +297,7 @@ def apply_change(policy, c, actor, op, a):
     """The owner wants one exact commit of a pull request on main. This is how the gate itself changes."""
     role(policy, actor, "owner")
     need(COMMIT.fullmatch(str(a.get("commit"))), "needs the full commit id, all 40 characters")
-    return {"state": "adopted", "commit": a["commit"], "by": actor, "seq": c["seq"] + 1 if c else 1}
+    return {"state": "approved", "commit": a["commit"], "by": actor, "seq": c["seq"] + 1 if c else 1}
 
 
 # -- shared notes: what every assistant should know, whichever one Von talks to ----------------------

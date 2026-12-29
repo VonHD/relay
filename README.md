@@ -49,11 +49,11 @@ The owner can let reviewed work merge without waiting, for a limited time. One c
 
 - It replaces only the owner's approval. The gate's checks, the task's scope, the correction limit and a review by another provider all stay.
 - It ends by itself. The time counts from when the owner wrote the comment. The owner or a coordinator can end it sooner with `/relay revoke friday-night`. Nobody can extend it or use its name again.
-- `policy.json` holds the most it can ever cover: 24 hours, 10 merges, `demo/` and `tools/`. The gate, the workflows, files that steer agents, the owner's paths, production work and any task marked `needs_owner` always wait for the owner.
+- `policy.json` holds the most it can ever cover: 24 hours, 10 merges, `demo/` and `tools/`. The gate, the workflows, files that steer agents, the owner's paths, production work and any task marked `needs_owner` always wait for the owner. That protects the task, not the idea: an agent could do the same work in a second, unmarked task. What must wait belongs outside the delegated folders.
 - `automatic_review` says whether a clean result from an automatic reviewer is enough. That is weaker than a review by an agent, because an author who tries can influence how it was asked for (see above).
 - Every such merge is recorded with the delegation's name and never as the owner's approval. `STATE.md` lists them.
-- A merge is decided in the same ledger entry that checks the delegation. Ending the delegation stops every later one, but not a merge that is already being pushed.
-- To take a merge back, an assistant opens a pull request that reverts it, and the owner adopts that commit as below. Nothing is rewritten.
+- A merge is decided in the same ledger entry that checks the delegation. Ending the delegation stops every later one. A merge that was already decided is still finished, also when the gate was interrupted and picks it up later.
+- To take a merge back, an assistant opens a pull request that reverts it, and the owner adopts that commit as below. Nothing is rewritten, and `STATE.md` still lists the merge as something that happened.
 
 ## Changing the gate
 

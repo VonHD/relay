@@ -285,3 +285,41 @@ def test_a_branch_cannot_pose_as_main_or_the_ledger(away):
     away.gate.git("fetch", "-q", away.origin, c)
     finish(away)
     away.refused("claude", "approve", "T", commit=away.gate.task("T")["commit"], match="not owner")
+
+
+def test_deleting_the_branch_during_a_merge_does_not_hide_the_merge(away, monkeypatch):
+    """A second gate that can't get the commit must not conclude that the change no longer fits."""
+    away.gate.do("owner", "delegate", "night", **{**TERMS, "merges": 1})
+    real, second = Gate.push, []
+
+    def push(self, commit, ref, expect):
+        if ref == gate_module.MAIN and not second:
+            sh("git", "--git-dir", away.origin, "update-ref", "-d", "refs/heads/relay/T/a1")
+            second.append(away.new_gate())
+            with pytest.raises(RuntimeError, match="cannot compare"):
+                second[0].advance("T")
+        return real(self, commit, ref, expect)
+    monkeypatch.setattr(Gate, "push", push)
+    c, t = finish(away)
+    assert second and t["state"] == "merged" and away.main() == c and "1 of 1 merges used" in page(away)
+
+
+def test_adopting_while_main_moves_says_that_nothing_changed(away, monkeypatch):
+    say, real = accounts(away), Gate.push
+    c = pull(away, {"relay/x.py": "x = 1\n"})
+
+    def push(self, commit, ref, expect):
+        if ref == gate_module.MAIN:
+            monkeypatch.undo()
+            away.set_policy(max_corrections=1)
+        return real(self, commit, ref, expect)
+    monkeypatch.setattr(Gate, "push", push)
+    assert "nothing was changed" in say(f"/relay adopt 7 {c}")["refused"]
+    assert away.gate.all("changes", away.gate.fetch(LEDGER))["7"]["state"] == "approved"
+
+
+def test_a_repeated_delivery_of_a_delegation_answers_with_its_terms(away):
+    accounts(away)
+    first = comment("human", "/relay delegate night\n" + json.dumps(TERMS))
+    assert github.handle(away.gate, first)["ok"]
+    assert github.handle(away.gate, first, rerun=True)["state"].startswith("delegated until")
