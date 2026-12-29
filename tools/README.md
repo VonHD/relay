@@ -43,3 +43,21 @@ committer time. Git does not record the actual push time in a clone.
 After takeover, the previous attempt's branch stays visible until the next
 claim. Check the holder and pause details before continuing. Silence never
 releases a claim.
+
+## Who tasks wait for
+
+From the root of a full clone, refresh the ledger, then print a read-only
+Markdown table.
+
+```sh
+git fetch origin refs/heads/relay-ledger:refs/remotes/origin/relay-ledger
+python3 -m tools.waits
+```
+
+Each task's time is split by who had to act: nobody (not claimed yet), the
+worker, the gate, a reviewer or the owner. Unfinished tasks run until now.
+The last row adds up all tasks. Corrections are failed checks and rejected
+reviews. Handoffs are takeovers.
+
+The time for `owner` includes the time before the owner has seen the request,
+so it measures waiting, not effort. The time for `worker` includes pauses.
