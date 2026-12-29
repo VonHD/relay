@@ -9,13 +9,20 @@
  "attempt": 1,
  "author": "VonHD via claude",
  "commit": "2c22305a8994d96e37d611c91eefd2fa067c8801",
- "corrections": 0,
+ "corrections": 1,
  "evidence": {
   "commit": "2c22305a8994d96e37d611c91eefd2fa067c8801",
-  "ok": true,
-  "output": "....                                                                     [100%]\n4 passed in 0.01s\n",
-  "problems": [],
-  "tests": 4
+  "ok": false,
+  "output": "",
+  "problems": [
+   "rejected in review",
+   "demo/src/teamplan/renewals.py:77: Apply prices on their effective date When a charge falls exactly on a price's `from_date`, the strict comparison excludes that price. A subscription starting on 2026-01-01 with its first price effective that day therefore raises `ValueError` instead of returning the charge amount; subsequent price changes likewise use the old price on their effective day. Count prices whose effective date is on or before the charge date.",
+   "demo/src/teamplan/renewals.py:51: Include the last day of each pause For a charge on a pause's last day, `d < b` leaves the charge in the result even though both pause endpoints must be inclusive. A single-day pause consequently suppresses no charges at all. This also causes reminders and totals to include paused charges; use an inclusive upper-bound comparison.",
+   "demo/src/teamplan/renewals.py:46: Preserve the original day for annual February charges For every yearly subscription starting in February, this expression substitutes 28 for the original day, even when that day exists. A subscription starting on February 15 is charged on February 28, while one starting on 2024-02-29 omits its initial charge and never returns to February 29 in 2028. Clamp `start.day` to the target month's length, as for monthly subscriptions, rather than hard-coding 28.",
+   "demo/src/teamplan/renewals.py:68: Preserve subscription order for same-date reminders When multiple subscriptions charge on the same date, sorting by `(date, id)` reorders them by ID instead of preserving their order in `subs`. For example, subscriptions supplied as `z` then `a` are returned as `a` then `z`. Since `found` already follows subscription order, use a stable sort by charge date alone to meet the specified tie-breaking behavior.",
+   "demo/src/teamplan/renewals.py:31: Reject datetime values for the upper date bound Passing a `datetime` as `until` to `dates` passes this validation because `datetime` subclasses `date`, then raises `TypeError` when the code compares it with a plain date. The specification explicitly requires `ValueError` for this input. Validate `until` with `_is_date`, as is already done for the other date fields."
+  ],
+  "tests": 0
  },
  "max_corrections": 2,
  "merged": null,
@@ -26,11 +33,23 @@
  ],
  "paused": null,
  "production": false,
- "review": null,
+ "review": {
+  "by": "chatgpt-codex-connector[bot]",
+  "commit": "2c22305a8994d96e37d611c91eefd2fa067c8801",
+  "findings": [
+   "demo/src/teamplan/renewals.py:77: Apply prices on their effective date When a charge falls exactly on a price's `from_date`, the strict comparison excludes that price. A subscription starting on 2026-01-01 with its first price effective that day therefore raises `ValueError` instead of returning the charge amount; subsequent price changes likewise use the old price on their effective day. Count prices whose effective date is on or before the charge date.",
+   "demo/src/teamplan/renewals.py:51: Include the last day of each pause For a charge on a pause's last day, `d < b` leaves the charge in the result even though both pause endpoints must be inclusive. A single-day pause consequently suppresses no charges at all. This also causes reminders and totals to include paused charges; use an inclusive upper-bound comparison.",
+   "demo/src/teamplan/renewals.py:46: Preserve the original day for annual February charges For every yearly subscription starting in February, this expression substitutes 28 for the original day, even when that day exists. A subscription starting on February 15 is charged on February 28, while one starting on 2024-02-29 omits its initial charge and never returns to February 29 in 2028. Clamp `start.day` to the target month's length, as for monthly subscriptions, rather than hard-coding 28.",
+   "demo/src/teamplan/renewals.py:68: Preserve subscription order for same-date reminders When multiple subscriptions charge on the same date, sorting by `(date, id)` reorders them by ID instead of preserving their order in `subs`. For example, subscriptions supplied as `z` then `a` are returned as `a` then `z`. Since `found` already follows subscription order, use a stable sort by charge date alone to meet the specified tie-breaking behavior.",
+   "demo/src/teamplan/renewals.py:31: Reject datetime values for the upper date bound Passing a `datetime` as `until` to `dates` passes this validation because `datetime` subclasses `date`, then raises `TypeError` when the code compares it with a plain date. The specification explicitly requires `ValueError` for this input. Validate `until` with `_is_date`, as is already done for the other date fields."
+  ],
+  "provider": "openai",
+  "verdict": "reject"
+ },
  "revision": 0,
  "run": "0f6e7e19f9504de79195cb6c99ea8d2e",
- "seq": 5,
+ "seq": 6,
  "slanted": null,
  "spec": "Made-up exercise, never to be merged. Add `demo/src/teamplan/renewals.py`, using only the Python standard library, with three functions about subscriptions. A subscription is a dict: `id`, `start` (a `date`), `every` (a whole number, 1 or more), `unit` (`day`, `week`, `month` or `year`), and optionally `ends` (a `date` or None), `paused` (a list of `[first, last]` pairs of dates) and `prices` (a list of `(from_date, cents)` pairs in any order).\n\n**dates(sub, until)** returns the list of charge dates from `start` up to and including `until`.\n- The first charge is on `start`, then every `every` units. A month or year without that day uses the month's last day, and later charges go back to the original day: monthly from 31 January gives 28 or 29 February, then 31 March.\n- `ends` is the last day on which a charge can happen.\n- A charge on a paused day, first and last included, is left out. It isn't moved, and later charges stay where they were. Pairs may overlap.\n- `until` can be as late as `date.max`.\n- Raise `ValueError` for `every` that isn't a whole number of 1 or more, an unknown `unit`, `ends` before `start`, and a pause whose first day is after its last. `True` isn't a whole number. A `datetime` isn't a date: raise `ValueError` for one in `start`, `ends`, `paused` or `until`.\n\n**reminders(subs, sent, today, days_before=3)** returns a list of `(id, charge date)` for every charge that is at least 0 and at most `days_before` days after `today` and isn't in `sent`, a set of such pairs.\n- Sorted by date, ties in the order of `subs`.\n- Raise `ValueError` if two subscriptions have the same `id`.\n- 2,000 daily subscriptions that started in 1970 take under two seconds.\n\n**total(subs, first, last)** returns a dict from each `id` to the cents charged from `first` to `last`, both included, with 0 for a subscription without charges in that time.\n- A charge costs the price with the latest `from_date` on or before its date.\n- Raise `ValueError` if a charge in that time has no price yet. A missing price that no charge needs is fine.\n\nNone of the functions changes its arguments.",
- "state": "checked"
+ "state": "failed"
 }
