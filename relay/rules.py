@@ -207,6 +207,13 @@ def undo(policy, t, actor, a):
     t["state"] = "undoing"
 
 
+def taking_out(policy, t, actor, a):
+    """The commit about to be pushed. If the gate stops there, it can tell later whether the undo happened."""
+    role(policy, actor, "gate")
+    need(t["state"] == "undoing", "not undoing")
+    t["undo"] = a["commit"]
+
+
 def undone(policy, t, actor, a):
     role(policy, actor, "gate")
     need(t["state"] == "undoing", "not undoing")
@@ -237,7 +244,7 @@ def cancel(policy, t, actor, a):
     t["state"] = "cancelled"
 
 
-OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, asked, review, approve, merge, withdrawn, merged, undo, undone, outdated, takeover, cancel)}
+OPS = {f.__name__: f for f in (claim, resume, suspend, revise, submit, checked, asked, review, approve, merge, withdrawn, merged, undo, taking_out, undone, outdated, takeover, cancel)}
 
 
 def apply(policy, task, actor, op, args):

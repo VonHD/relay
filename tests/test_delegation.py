@@ -194,17 +194,47 @@ def test_undo_refuses_when_later_work_is_in_the_way(away):
     assert away.gate.task("T")["state"] == "merged" and away.main() == before
 
 
+def stop_at(monkeypatch, *ops):
+    """The gate dies just before it records one of these."""
+    real = Gate.record
+
+    def record(self, name, actor, op, *a, **k):
+        if op in ops:
+            raise KeyboardInterrupt
+        return real(self, name, actor, op, *a, **k)
+    monkeypatch.setattr(Gate, "record", record)
+
+
 def test_an_interrupted_undo_is_finished_once(away, monkeypatch):
     away.gate.do("owner", "delegate", "night", **TERMS)
     finish(away)
     away.gate.do("owner", "undo", "T")
-    real = Gate.record
-    monkeypatch.setattr(Gate, "record", lambda self, name, actor, op, *a, **k: (_ for _ in ()).throw(KeyboardInterrupt) if op == "undone" else real(self, name, actor, op, *a, **k))
+    stop_at(monkeypatch, "undone")
     with pytest.raises(KeyboardInterrupt):
         away.gate.advance("T")
     monkeypatch.undo()
+    # Meanwhile a new task brings the same file back. Finishing the undo must leave that alone.
+    assert finish(away, "U")[1]["state"] == "merged"
     pushed = away.main()
     assert away.new_gate().advance("T")["state"] == "undone" and away.main() == pushed
+    assert "return 7" in show(away, "src/value.py")
+
+
+@pytest.mark.parametrize("pushed", [True, False])
+def test_undo_all_includes_a_merge_that_was_interrupted(away, monkeypatch, pushed):
+    say, first = accounts(away), away.main()
+    say("/relay delegate night\n" + json.dumps(TERMS))
+    if pushed:
+        stop_at(monkeypatch, "merged")
+    else:
+        monkeypatch.setattr(Gate, "push", lambda self, c, ref, expect, real=Gate.push: real(self, c, ref, expect) if ref == LEDGER else (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        finish(away)
+    monkeypatch.undo()
+    assert (away.main() != first) == pushed
+    assert say("/relay undo-all night")["result"] == {"undone": ["T"] if pushed else [], "by_hand": []}
+    assert away.gate.task("T")["state"] == ("undone" if pushed else "reviewed")
+    assert sh("git", "--git-dir", away.origin, "diff", first, "main") == ""
 
 
 def accounts(lab):  # noqa: F811
@@ -288,8 +318,7 @@ def test_a_task_opened_before_the_setting_waits_for_the_owner_too(lab):  # noqa:
 def test_a_merge_finished_after_a_crash_can_still_be_undone(away, monkeypatch):
     away.gate.do("owner", "delegate", "night", **TERMS)
     first = away.main()
-    real = Gate.record
-    monkeypatch.setattr(Gate, "record", lambda self, name, actor, op, *a, **k: (_ for _ in ()).throw(KeyboardInterrupt) if op == "merged" else real(self, name, actor, op, *a, **k))
+    stop_at(monkeypatch, "merged")
     with pytest.raises(KeyboardInterrupt):
         finish(away)
     monkeypatch.undo()

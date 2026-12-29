@@ -248,11 +248,15 @@ class Gate:
         """A new commit that takes the change out. History is never rewritten."""
         for _ in range(5):
             main = self.fetch(MAIN)
-            tree = self.without(t, main)
-            need(tree, "later work changed the same lines, so undo it by hand")
-            new = main
-            if tree != self.git("rev-parse", f"{main}^{{tree}}"):       # equal if we were interrupted after pushing
+            new = t.get("undo")
+            if not new or not self.is_ancestor(new, main):      # it is there if we were interrupted after pushing
+                tree = self.without(t, main)
+                need(tree, "later work changed the same lines, so undo it by hand")
                 new = self.git("commit-tree", tree, "-p", main, stdin=f"Undo {task}\n\nTakes out {t['merged']}.\n".encode())
+                try:
+                    t = self.record(task, self.me, "taking_out", {"commit": new})
+                except Refused:
+                    return self.task(task)
                 try:
                     self.push(new, MAIN, main)
                 except Conflict:
@@ -267,6 +271,9 @@ class Gate:
         """After `undo-all` was recorded: take out everything merged under that delegation, newest first.
         Safe to repeat. Returns what was undone and what needs a person."""
         done, left = [], []
+        for task, t in self.tasks().items():        # the gate may have stopped halfway through a merge
+            if t.get("delegation") == name and t["state"] == "merging":
+                self.advance(task)
         for e in reversed([e for e in self.history() if e["op"] == "merged"]):
             t = self.task(e["name"])
             if t.get("delegation") == name and t["state"] in ("merged", "undoing"):
