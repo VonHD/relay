@@ -116,6 +116,7 @@ def submit(policy, t, actor, a):
     need(t["state"] in ("working", "failed", "checked", "reviewed"), f"cannot submit while {t['state']}")
     need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
     need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
+    need(t["state"] not in ("checked", "reviewed") or a["commit"] != t["commit"], f"this commit was already submitted and is {t['state']}")
     t.update(state="checking", commit=a["commit"], tried=[*t.get("tried", []), a["commit"]], paused=None, evidence=None, review=None, approved=None)
 
 

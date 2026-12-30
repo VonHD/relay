@@ -21,8 +21,8 @@ import urllib.request
 
 from .adapters import codex_review as automatic
 from .adapters import signatures
-from .gate import DELEGATION_OPS, LEDGER, NOTE_OPS, Gate
-from .rules import FINISHED, Refused, Repeated, need, note_id
+from .gate import DELEGATION_OPS, LEDGER, NOTE_OPS, Gate, order
+from .rules import FINISHED, Refused, Repeated, moment, need, note_id
 
 COMMAND = re.compile(r"/relay ([a-z-]+) ([A-Za-z0-9-]+)(?: ([0-9a-f]{7,40}))?")
 MARK = "<!-- relay-reply:{} -->"
@@ -91,6 +91,11 @@ def handle(gate, comment, rerun=False):
                 current = gate.task(task)["commit"] or ""
                 need(current.startswith(commit), "that is not the commit this task is waiting on")
                 args["commit"] = current
+            if op == "approve":
+                # It names a commit, not a scope. The same commit can be accepted for a new scope while the approval waits in GitHub's queue.
+                sent = moment(comment["created_at"]), int(comment["id"])
+                need(not any((moment(e["at"]), order(e.get("request"))) > sent for e in gate.history() if (e["folder"], e["name"], e["op"]) == ("tasks", task, "revise")),
+                     f"what {task} asks for changed after this was written; read it again and approve again")
             try:
                 out = gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"] if rerun else None, **args)
             except Repeated:        # delivered again: finish and answer, but do not do it again

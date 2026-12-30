@@ -54,6 +54,46 @@ def test_an_app_acting_for_the_owner_is_not_the_owner(lab):  # noqa: F811
     assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged" and lab.main() == c
 
 
+def reviewed(lab):  # noqa: F811
+    set_accounts(lab)
+    say = lambda who, text, app=None: github.handle(lab.gate, comment(who, text, app))  # noqa: E731
+    say("human", "/relay open T\n" + json.dumps({**TASK, "needs_owner": True}))
+    a = say("human", "/relay claim T", "claude")["result"]
+    c = lab.push(a, GOOD)
+    say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
+    assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "verdict": "accept"}))["state"] == "reviewed"
+    return say, a, c
+
+
+def test_an_approval_that_waited_does_not_cover_a_scope_changed_meanwhile(lab):  # noqa: F811
+    """GitHub can leave a comment waiting for many minutes. The same commit may by then be accepted for something else."""
+    say, a, c = reviewed(lab)
+    waiting = comment("human", f"/relay approve T {c[:7]}")
+    time.sleep(1.1)
+    say("human", "/relay revise T\n" + json.dumps({"why": "weaker words", "spec": "Only a draft"}), "claude")
+    a = say("human", "/relay resume T", "claude")["result"]
+    say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
+    assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "revision": 1, "verdict": "accept"}))["state"] == "reviewed"
+    assert "changed after this was written" in github.handle(lab.gate, waiting)["refused"]
+    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+
+
+def test_an_approval_that_waited_still_counts_when_only_other_events_came_first(lab):  # noqa: F811
+    say, a, c = reviewed(lab)
+    waiting = comment("human", f"/relay approve T {c[:7]}")
+    time.sleep(1.1)
+    say("human", "/relay open U\n" + json.dumps(TASK), "claude")
+    say("human", "/relay revise U\n" + json.dumps({"why": "x", "spec": "y"}), "claude")
+    assert github.handle(lab.gate, waiting)["state"] == "merged"
+
+
+def test_the_same_submit_sent_again_keeps_the_review(lab):  # noqa: F811
+    """An author whose answer got lost tends to send it again."""
+    say, a, c = reviewed(lab)
+    assert "already submitted" in say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")["refused"]
+    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+
+
 def test_launcher_works_through_comments_only(lab, tmp_path):  # noqa: F811
     set_accounts(lab)
 
