@@ -81,7 +81,7 @@ class Lab:
         seed = self.tmp / "seed"
         p = json.loads((seed / "relay/policy.json").read_text())
         for k, v in changes.items():
-            p[k] = {**p[k], **v} if isinstance(v, dict) else v
+            p[k] = {**(p.get(k) or {}), **v} if isinstance(v, dict) else v
         (seed / "relay/policy.json").write_text(json.dumps(p))
         self.commit(seed)
         sh("git", "push", "-q", self.origin, "main", cwd=seed)
@@ -348,3 +348,22 @@ def test_malformed_requests_are_refused_and_leave_no_trace(lab):
     lab.refused("claude", "open", "U", **{**TASK, "acceptance": "def test("}, match="parse")
     lab.refused("claude", "open", "U", **{**TASK, "acceptance": "x = 1"}, match="at least one")
     assert lab.gate.fetch(LEDGER) == before
+
+
+def test_a_slow_check_of_an_earlier_scope_does_not_count(lab):
+    """Two gate processes run at once on GitHub. The first is still checking when the scope changes."""
+    lab.open()
+    a = lab.gate.do("claude", "claim", "T")
+    c = lab.push(a, GOOD)
+    lab.gate.do("claude", "submit", "T", run=a["run"])
+    slow, other, check = lab.new_gate(), lab.new_gate(), Gate.check
+
+    def overtaken(task, t):
+        result = check(slow, task, t)
+        other.do("claude", "revise", "T", why="8 now", acceptance=TASK["acceptance"].replace("7", "8"))
+        run = other.do("claude", "resume", "T")["run"]
+        other.do("claude", "submit", "T", run=run, commit=c)
+        return result
+    slow.check = overtaken
+    assert slow.advance("T")["state"] == "checking"         # passed the old tests, says nothing about the new ones
+    assert other.advance("T")["state"] == "failed"

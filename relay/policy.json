@@ -12,5 +12,7 @@
   "protected_tests": ["demo/tests/", "tools/tests/"],
   "max_corrections": 2,
   "cross_provider_review": true,
+  "owner_approves": true,
+  "delegation": {"max_hours": 24, "max_merges": 10, "paths": ["demo/", "tools/"]},
   "check": {"command": ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--import-mode=importlib", "demo/tests", "tools/tests"], "pythonpath": "demo/src", "timeout": 120}
 }
