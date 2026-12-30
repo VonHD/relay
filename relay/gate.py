@@ -118,7 +118,7 @@ class Gate:
     def notes(self):
         return self.all("notes", self.fetch(LEDGER))
 
-    def record(self, name, actor, op, args, request=None, written=None):
+    def record(self, name, actor, op, args, request=None, written=None, sent=None):
         """Apply one event and store the result, retrying if another event got in first."""
         where = folder(op)
         need(rules.TASK_ID.fullmatch(name), f"bad {where[:-1]} name")
@@ -134,6 +134,9 @@ class Gate:
             # Times are whole seconds, so the transport's increasing ids settle the order within one.
             need(not written or not any(rules.moment(e["at"]) > rules.moment(written) or order(e.get("request")) > order(request)
                                         for e in events if (e["folder"], e["name"]) == (where, name)), f"{name} changed after this was written; read it again and send a new request")
+            # An approval names a commit, not a scope. While it waited in a queue, the same commit may have been accepted for another one.
+            need(not sent or op != "approve" or not any((rules.moment(e["at"]), order(e.get("request"))) > (rules.moment(sent), order(request))
+                                                        for e in events if (e["folder"], e["name"], e["op"]) == (where, name, "revise")), f"what {name} asks for changed after this was written; read it again and approve again")
             need(where != "notes" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             tables, now = {f: self.all(f, tip) for f in FOLDERS}, clock()
             # Read in the same turn as the write, so a delegation can't be overspent or outlive its end.
@@ -175,10 +178,11 @@ class Gate:
         return state.catchup(actor, {f: self.all(f, tip) for f in FOLDERS}, self.history(tip) if tip else [])
 
     # -- operations people and workers use --------------------------------------------------------
-    def do(self, actor, op, task, request=None, written=None, **args):
+    def do(self, actor, op, task, request=None, written=None, sent=None, **args):
         """An outside request. Events only the gate may record are refused here, whoever asks.
         `request` is the transport's own id for this delivery: the same id never acts twice.
         `written`, given for a repeat, is when it was first sent: it does not count once the task has moved on.
+        `sent` is when any delivery was first sent, for what depends on what its author could have read.
         It needs a numeric `request` that grows with every delivery."""
         need(op in TASK_OPS + NOTE_OPS + DELEGATION_OPS + ("adopt",), f"unknown request {op}")
         need(actor != self.me, "requests need an outside identity")
@@ -190,7 +194,7 @@ class Gate:
             args.setdefault("at", clock())
         if op == "adopt":
             return self.adopt(actor, task, args, request, written)
-        new = self.record(task, actor, op, args, request, written)
+        new = self.record(task, actor, op, args, request, written, sent)
         return self.assignment(task, new) if op in ("claim", "resume") else new
 
     def repeated(self, actor, op, task, request):

@@ -78,6 +78,26 @@ def test_an_approval_that_waited_does_not_cover_a_scope_changed_meanwhile(lab): 
     assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
 
 
+def test_a_scope_that_changes_while_the_approval_is_being_recorded(lab, monkeypatch):  # noqa: F811
+    """Another gate gets in between reading the ledger and writing the approval, and goes all the way to a new acceptance."""
+    say, a, c = reviewed(lab)
+    waiting, first, push = comment("human", f"/relay approve T {c[:7]}"), lab.gate, lab.gate.push
+    other = lab.new_gate()
+    say = lambda who, text, app=None: github.handle(other, comment(who, text, app))  # noqa: E731
+
+    def late(*args):
+        monkeypatch.setattr(first, "push", push)
+        time.sleep(1.1)
+        say("human", "/relay revise T\n" + json.dumps({"why": "weaker words", "spec": "Only a draft"}), "claude")
+        run = say("human", "/relay resume T", "claude")["result"]["run"]
+        say("human", "/relay submit T\n" + json.dumps({"run": run}), "claude")
+        assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "revision": 1, "verdict": "accept"}))["state"] == "reviewed"
+        return push(*args)
+    monkeypatch.setattr(first, "push", late)
+    assert "changed after this was written" in github.handle(first, waiting)["refused"]
+    assert lab.gate.task("T")["state"] == "reviewed"
+
+
 def test_an_approval_that_waited_still_counts_when_only_other_events_came_first(lab):  # noqa: F811
     say, a, c = reviewed(lab)
     waiting = comment("human", f"/relay approve T {c[:7]}")

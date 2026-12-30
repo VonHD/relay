@@ -94,4 +94,4 @@ The ledger is the branch `relay-ledger`: one file per task and one commit per ev
 
 ## Tests
 
-`python3 -m pytest -q tests` needs Python 3.11 or later, pytest and git on Linux. It takes a few minutes, because most tests play whole stories on real git repositories. `tests/test_rules.py` checks every rule by itself in under a second, so run it first after changing `relay/rules.py`.
+`python3 -m pytest -q tests` needs Python 3.11 or later, pytest and git on Linux. It takes a few minutes, because most tests play whole stories on real git repositories. `tests/test_rules.py` checks every rule by itself and `tests/test_requests.py` how GitHub comments are read. Both take about a second, so run them first.
