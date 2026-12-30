@@ -40,6 +40,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-30 23:38 UTC: relay-gate asked **task-waits**
 - 2026-12-30 23:37 UTC: relay-gate checked **task-waits**
 - 2026-12-30 23:37 UTC: VonHD via claude submit **task-waits**
 - 2026-12-29 17:10 UTC: VonHD via claude cancel **pilot-stock**
@@ -59,4 +60,3 @@ None.
 - 2026-12-29 17:04 UTC: VonHD via claude open **pilot-stock**
 - 2026-12-29 17:03 UTC: VonHD via claude open **pilot-renewals**
 - 2026-12-29 17:03 UTC: relay-gate asked **ticket-summary**
-- 2026-12-29 17:02 UTC: relay-gate checked **ticket-summary**
