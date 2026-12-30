@@ -5,6 +5,8 @@ GitHub authenticates the commenter, so identity comes from the event and never f
 
     /relay approve TASK 1a2b3c4          a person, from a phone
     /relay confirm NOTE 1a2b3c4          the same, for the exact words of a decision
+    /relay delegate NAME                 the owner, followed by the terms as JSON
+    /relay adopt 12 <full commit id>     the owner, for a pull request that changes the gate
     /relay claim TASK                    a launcher
     /relay review TASK
     {"commit": "...", "verdict": "accept", "findings": []}
@@ -19,7 +21,7 @@ import urllib.request
 
 from .adapters import codex_review as automatic
 from .adapters import signatures
-from .gate import NOTE_OPS, Gate
+from .gate import DELEGATION_OPS, LEDGER, NOTE_OPS, Gate
 from .rules import FINISHED, Refused, Repeated, need, note_id
 
 COMMAND = re.compile(r"/relay ([a-z-]+) ([A-Za-z0-9-]+)(?: ([0-9a-f]{7,40}))?")
@@ -59,7 +61,7 @@ def handle(gate, comment, rerun=False):
             return None
         op, task, args, commit = request
         need(not gate.policy()["actors"].get(identity(comment), {}).get("automatic"), "an automatic reviewer gives no commands")
-        for k in ("request", "written"):    # these come from GitHub, never from the text
+        for k in ("request", "written", "at", "now"):    # these come from GitHub, never from the text
             args.pop(k, None)
         if op in NOTE_OPS:
             if commit:
@@ -68,6 +70,19 @@ def handle(gate, comment, rerun=False):
                 args["commit"] = note_id(current)
             gate.do(identity(comment), op, task, request=str(comment["id"]), written=comment["created_at"] if rerun else None, **args)
             return {"ok": True, "result": {}, "state": "recorded", "commit": None, "evidence": None}
+        who, sent = identity(comment), {"request": str(comment["id"]), "written": comment["created_at"] if rerun else None}
+        if op in DELEGATION_OPS:
+            if op == "delegate":
+                args["at"] = comment["created_at"]
+            try:
+                d = gate.do(who, op, task, **sent, **args)
+            except Repeated:
+                d = gate.all("delegations", gate.fetch(LEDGER))[task]
+            result = {k: d[k] for k in ("paths", "merges", "automatic_review", "until")}
+            return {"ok": True, "result": result, "state": "ended" if d["ended"] else f"delegated until {d['until'][:16].replace('T', ' ')} UTC", "commit": None, "evidence": None}
+        if op == "adopt":
+            c = gate.do(who, op, task, **sent, commit=commit)
+            return {"ok": True, "result": {}, "state": "on main", "commit": c["commit"], "evidence": None}
         if op == "advance":
             need(identity(comment) in gate.policy()["actors"], "unknown account")
             out = {}

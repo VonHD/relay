@@ -1,0 +1,19 @@
+name: Tests
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -euo pipefail
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$COMMIT"
+          git checkout -q "$COMMIT"
+          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1 pytest-xdist==3.9.0
+          python3 -m pytest -q -n 4 tests tools/tests
+          TZ=Asia/Manila python3 -m pytest -q -n 4 tests/test_automatic_review.py
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}

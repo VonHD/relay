@@ -7,6 +7,7 @@ import ast
 import hashlib
 import re
 from copy import deepcopy
+from datetime import datetime, timedelta
 
 TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -68,9 +69,10 @@ def open_task(policy, t, actor, a):
     paths, tests = a["paths"], scope(policy, a["paths"], a["acceptance"])
     limit = int(a.get("max_corrections", policy["max_corrections"]))
     need(0 <= limit <= policy["max_corrections"], f"at most {policy['max_corrections']} corrections")
-    owner = bool(a.get("needs_owner")) or touches_owner_paths(policy, paths)
+    reserved = bool(a.get("needs_owner"))       # someone wants the owner to see this one, so no delegation covers it
+    owner = reserved or bool(policy.get("owner_approves")) or touches_owner_paths(policy, paths)
     return {"state": "open", "spec": a["spec"], "acceptance": a["acceptance"], "min_tests": tests, "paths": paths, "max_corrections": limit,
-            "needs_owner": owner, "production": bool(a.get("production")), "attempt": 0, "corrections": 0, "revision": 0,
+            "needs_owner": owner, "reserved": reserved, "delegation": None, "production": bool(a.get("production")), "attempt": 0, "corrections": 0, "revision": 0,
             "author": None, "run": None, "paused": None, "commit": None, "evidence": None, "review": None, "approved": None, "merged": None}
 
 
@@ -105,7 +107,7 @@ def revise(policy, t, actor, a):
     tests = scope(policy, new["paths"], new["acceptance"])
     need("owner" in who["roles"] or all(under(p, t["paths"]) for p in new["paths"]), "only the owner can let a task change more files")
     t.update(new, min_tests=tests, needs_owner=t["needs_owner"] or touches_owner_paths(policy, new["paths"]), revision=t["revision"] + 1,
-             state="open" if t["state"] == "open" else "working", superseded=[*t.get("superseded", []), *([t["commit"]] if t["commit"] else [])], asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
+             state="open" if t["state"] == "open" else "working", superseded=[*t.get("superseded", []), *t.get("tried", []), *([t["commit"]] if t["commit"] else [])], tried=[], asked=None, run=None, commit=None, evidence=None, review=None, approved=None)
 
 
 def submit(policy, t, actor, a):
@@ -114,7 +116,7 @@ def submit(policy, t, actor, a):
     need(t["state"] in ("working", "failed", "checked", "reviewed"), f"cannot submit while {t['state']}")
     need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
     need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
-    t.update(state="checking", commit=a["commit"], paused=None, evidence=None, review=None, approved=None)
+    t.update(state="checking", commit=a["commit"], tried=[*t.get("tried", []), a["commit"]], paused=None, evidence=None, review=None, approved=None)
 
 
 def fail(t, evidence):
@@ -124,7 +126,8 @@ def fail(t, evidence):
 
 def checked(policy, t, actor, a):
     role(policy, actor, "gate")
-    need(t["state"] == "checking" and a["commit"] == t["commit"], "result is for something no longer being checked")
+    # The same commit can be submitted again under a new scope while its first check is still running.
+    need(t["state"] == "checking" and all(a[k] == t[k] for k in ("commit", "attempt", "revision")), "result is for something no longer being checked")
     evidence = {k: a[k] for k in ("commit", "ok", "problems", "tests", "output")}
     if a["ok"]:
         t.update(state="checked", evidence=evidence)
@@ -163,7 +166,7 @@ def review(policy, t, actor, a):
     result = {"by": actor, "provider": who["provider"], "commit": a["commit"], "verdict": a["verdict"], "findings": a.get("findings", [])}
     t["review"] = result
     if a["verdict"] == "accept":
-        t["state"] = "reviewed"
+        t.update(state="reviewed", needs_owner=t["needs_owner"] or bool(policy.get("owner_approves")))
     else:
         fail(t, {"commit": t["commit"], "ok": False, "problems": ["rejected in review", *map(str, result["findings"])], "tests": 0, "output": ""})
 
@@ -178,7 +181,9 @@ def approve(policy, t, actor, a):
 def merge(policy, t, actor, a):
     role(policy, actor, "gate")
     need(t["state"] == "reviewed", f"cannot merge while {t['state']}")
-    need(not t["needs_owner"] or (t["approved"] or {}).get("commit") == t["commit"], "waiting for the owner to approve this commit")
+    if (t["needs_owner"] or policy.get("owner_approves")) and (t["approved"] or {}).get("commit") != t["commit"]:
+        t["delegation"] = delegated(policy, t, a.get("delegations", {}), a.get("tasks", {}), a.get("now"))
+        need(t["delegation"], "waiting for the owner to approve this commit")
     t["state"] = "merging"
 
 
@@ -192,7 +197,7 @@ def outdated(policy, t, actor, a):
     """Main moved under a finished change. The author updates it; this is not a correction."""
     role(policy, actor, "gate")
     need(t["state"] == "merging", "not merging")
-    t.update(state="working", evidence=None, review=None, approved=None)
+    t.update(state="working", delegation=None, evidence=None, review=None, approved=None)
 
 
 def takeover(policy, t, actor, a):
@@ -228,6 +233,71 @@ def apply(policy, task, actor, op, args):
         return new
     except (KeyError, TypeError, ValueError) as e:
         raise Refused(f"malformed request: {e!r}")
+
+
+# -- delegations: the owner lets reviewed work merge for a while ------------------------------------
+def moment(text):
+    return datetime.fromisoformat(text)
+
+
+def active(policy, d, now):
+    return bool(policy.get("delegation") and d and not d["ended"] and moment(d["at"]) <= moment(now) < moment(d["until"]))
+
+
+def delegated(policy, t, delegations, tasks, now):
+    """The delegation that lets this reviewed task merge without the owner's approval, or None.
+    It replaces only that approval. Checks, scope, corrections and review by another provider stay as they are.
+    This is decided once, in the same write that starts the merge. Ending the delegation later doesn't call it back,
+    because by then the gate may already have pushed it."""
+    if t.get("reserved", True) or t["production"] or touches_owner_paths(policy, t["paths"]):
+        return None
+    by = policy["actors"].get(t["review"]["by"], {})
+    if t["review"]["commit"] != t["commit"] or by.get("provider") in (None, policy["actors"][t["author"]]["provider"]):
+        return None
+    for name, d in delegations.items():
+        used = sum(x.get("delegation") == name for x in tasks.values())
+        if active(policy, d, now) and used < d["merges"] and all(under(p, d["paths"]) for p in t["paths"]) and (d["automatic_review"] or not by.get("automatic")):
+            return name
+    return None
+
+
+def apply_delegation(policy, d, actor, op, a):
+    """`now` and `at` come from the transport. The time runs from when the owner wrote the request, so a
+    request that is carried out late does not last longer."""
+    try:
+        if op == "delegate":
+            role(policy, actor, "owner")
+            most = policy.get("delegation")
+            need(most, "the policy does not allow delegation")
+            need(d is None, "this name was used before; choose a new one")
+            terms = {k: v for k, v in a.items() if k not in ("at", "now")}
+            need(set(terms) == {"hours", "merges", "paths", "automatic_review"}, "give exactly hours, merges, paths and automatic_review")
+            need(type(terms["hours"]) is int and 1 <= terms["hours"] <= most["max_hours"], f"hours is 1 to {most['max_hours']}")
+            need(type(terms["merges"]) is int and 1 <= terms["merges"] <= most["max_merges"], f"merges is 1 to {most['max_merges']}")
+            need(type(terms["automatic_review"]) is bool, "automatic_review is true or false")
+            need(isinstance(terms["paths"], list), "paths is a list")
+            scope(policy, terms["paths"], "def test(): pass")
+            need(all(under(p, most["paths"]) for p in terms["paths"]), f"only {most['paths']} can be delegated")
+            until = moment(a["at"]) + timedelta(hours=terms["hours"])
+            need(moment(a["now"]) < until, "this has already run out")
+            return {**terms, "by": actor, "at": a["at"], "until": until.isoformat(), "ended": None, "seq": 1}
+        need(d is not None, "no such delegation")
+        new = deepcopy(d)
+        need(op == "revoke", f"unknown operation {op}")
+        role(policy, actor, "owner", "coordinator")         # stopping early is always safe
+        need(not d["ended"], "it was already ended")
+        new["ended"] = {"by": actor, "at": a["now"]}
+        new["seq"] += 1
+        return new
+    except (KeyError, TypeError, ValueError) as e:
+        raise Refused(f"malformed request: {e!r}")
+
+
+def apply_change(policy, c, actor, op, a):
+    """The owner wants one exact commit of a pull request on main. This is how the gate itself changes."""
+    role(policy, actor, "owner")
+    need(COMMIT.fullmatch(str(a.get("commit"))), "needs the full commit id, all 40 characters")
+    return {"state": "approved", "commit": a["commit"], "by": actor, "seq": c["seq"] + 1 if c else 1}
 
 
 # -- shared notes: what every assistant should know, whichever one Von talks to ----------------------
