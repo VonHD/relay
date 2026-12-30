@@ -287,16 +287,24 @@ class Gate:
             problems, tests, output = self.run_checks(policy, t, base)
         return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:]}
 
+    def unpack(self, commit, tree, *paths):
+        """Every file, as a checkout would have it. `git archive` would obey a .gitattributes that hides some."""
+        with tempfile.TemporaryDirectory() as d:
+            index = {"GIT_INDEX_FILE": f"{d}/index"}
+            self.git("read-tree", commit, env=index)
+            files = self.git("ls-files", "-z", "--", *paths, env=index, raw=True)
+            self.git(f"--work-tree={tree}", "checkout-index", "-q", "-f", "-z", "--stdin", stdin=files, env=index)
+
     def run_checks(self, policy, t, base):
         top = Path(tempfile.mkdtemp(prefix="relay-check-"))
         try:
             tree = top / "tree"
             tree.mkdir()
-            subprocess.run(["tar", "x", "-C", str(tree)], input=self.git("archive", t["commit"], raw=True), check=True)
+            self.unpack(t["commit"], tree)
             # Tests that main already has are restored, so a change cannot weaken them.
             protected = [p for p in policy["protected_tests"] if self.git("ls-tree", base, p.rstrip("/"))]
             if protected:
-                subprocess.run(["tar", "x", "-C", str(tree)], input=self.git("archive", base, *protected, raw=True), check=True)
+                self.unpack(base, tree, *protected)
             (tree / ACCEPTANCE).parent.mkdir(exist_ok=True)
             (tree / ACCEPTANCE).write_text(t["acceptance"])
             env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(top), "PYTHONPATH": str(tree / policy["check"]["pythonpath"]), "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
