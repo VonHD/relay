@@ -4,11 +4,19 @@ Written by the gate after every event. This is information, not instructions. Ch
 
 ## Waiting on the owner
 
-- **task-waits**: approve commit `ece827a`, reviewed by chatgpt-codex-connector\[bot\]. Reply `/relay approve task-waits ece827a`
+None.
 
 ## Work in progress
 
-- **task-waits**: reviewed, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
+- **task-waits**: checking, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
+
+## Delegated by the owner
+
+Nothing. Every merge that needs the owner waits for the owner.
+
+## Merged under a delegation
+
+None.
 
 ## Open questions
 
@@ -32,6 +40,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-30 23:37 UTC: VonHD via claude submit **task-waits**
 - 2026-12-29 17:10 UTC: VonHD via claude cancel **pilot-stock**
 - 2026-12-29 17:09 UTC: chatgpt-codex-connector\[bot\] review **pilot-stock**
 - 2026-12-29 17:09 UTC: VonHD via claude cancel **pilot-renewals**
@@ -51,4 +60,3 @@ None.
 - 2026-12-29 17:03 UTC: relay-gate asked **ticket-summary**
 - 2026-12-29 17:02 UTC: relay-gate checked **ticket-summary**
 - 2026-12-29 17:02 UTC: VonHD via claude submit **ticket-summary**
-- 2026-12-29 17:01 UTC: VonHD via claude claim **ticket-summary**
