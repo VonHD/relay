@@ -44,6 +44,28 @@ After takeover, the previous attempt's branch stays visible until the next
 claim. Check the holder and pause details before continuing. Silence never
 releases a claim.
 
+## Ready to adopt
+
+Before asking the owner to post `/relay adopt`, look whether the pull request's latest commit has what it needs. This reads GitHub through the `gh` command and changes nothing. Run it from `main`, never from the pull request's own branch.
+
+```sh
+python3 -m tools.ready OWNER/REPOSITORY NUMBER
+```
+
+It names what is missing: passing tests on GitHub, an up-to-date branch, and a clean review by Codex of that exact commit after a plain request. If nothing is missing, it prints the line for the owner to copy.
+
+It exits with 0 if nothing is missing, 1 if something is, and 2 if it could not read the pull request.
+
+What it can't tell:
+
+- Whether the tests are any good. They come from the change itself.
+- Whether a review request was deleted.
+- Who wrote each commit. It only knows which app opened the pull request. If Codex wrote part of it, another provider must review that part.
+- Whether another text in the change, such as a README, steered the reviewer.
+- What a service reports as a commit status instead of a check.
+
+It knows only Codex as a reviewer. A clean page is no approval, and the gate doesn't use it.
+
 ## Who tasks wait for
 
 From the root of a full clone, refresh the ledger, then print a read-only
