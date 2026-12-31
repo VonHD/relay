@@ -117,6 +117,8 @@ def submit(policy, t, actor, a):
     need(COMMIT.fullmatch(a["commit"]), "needs a full commit id")
     need(t["state"] != "failed" or a["commit"] != t["commit"], "this commit already failed")
     need(t["state"] not in ("checked", "reviewed") or a["commit"] != t["commit"], f"this commit was already submitted and is {t['state']}")
+    # Who has handed in this very commit, over all attempts. A takeover makes nobody independent of their own work.
+    t["by"] = {**t.get("by", {}), a["commit"]: sorted({*t.get("by", {}).get(a["commit"], []), actor})}
     t.update(state="checking", commit=a["commit"], tried=[*t.get("tried", []), a["commit"]], paused=None, evidence=None, review=None, approved=None)
 
 
@@ -129,7 +131,7 @@ def checked(policy, t, actor, a):
     role(policy, actor, "gate")
     # The same commit can be submitted again under a new scope while its first check is still running.
     need(t["state"] == "checking" and all(a[k] == t[k] for k in ("commit", "attempt", "revision")), "result is for something no longer being checked")
-    evidence = {k: a[k] for k in ("commit", "ok", "problems", "tests", "output")}
+    evidence = {**{k: a[k] for k in ("commit", "ok", "problems", "tests", "output")}, "main": a.get("main")}
     if a["ok"]:
         t.update(state="checked", evidence=evidence)
     else:
@@ -154,9 +156,10 @@ def asked(policy, t, actor, a):
 def review(policy, t, actor, a):
     who = role(policy, actor, "reviewer")
     need(t["state"] == "checked", f"nothing to review while {t['state']}")
-    need(actor != t["author"], "the author cannot review its own work")
+    writers = {t["author"], *t.get("by", {}).get(t["commit"], [])}
+    need(actor not in writers, "the author cannot review its own work")
     if policy.get("cross_provider_review", True):
-        need(who["provider"] != policy["actors"][t["author"]]["provider"], "the reviewer must be from a different provider")
+        need(who["provider"] not in {policy["actors"].get(w, {}).get("provider") for w in writers}, "the reviewer must be from a different provider")
     need(a["commit"] == t["commit"], "review is for a different commit")
     need(a.get("revision", 0) == t["revision"], "review is for an earlier scope of this task; read it again and name its revision")
     need(a["verdict"] in ("accept", "reject"), "verdict is accept or reject")
@@ -255,9 +258,10 @@ def delegated(policy, t, delegations, tasks, now):
     by = policy["actors"].get(t["review"]["by"], {})
     if t["review"]["commit"] != t["commit"] or by.get("provider") in (None, policy["actors"][t["author"]]["provider"]):
         return None
+    most = policy.get("delegation") or {"max_merges": 0, "paths": []}       # as it is now, which may be less than when the owner delegated
     for name, d in delegations.items():
         used = sum(x.get("delegation") == name for x in tasks.values())
-        if active(policy, d, now) and used < d["merges"] and all(under(p, d["paths"]) for p in t["paths"]) and (d["automatic_review"] or not by.get("automatic")):
+        if active(policy, d, now) and used < min(d["merges"], most["max_merges"]) and all(under(p, d["paths"]) and under(p, most["paths"]) for p in t["paths"]) and (d["automatic_review"] or not by.get("automatic")):
             return name
     return None
 
@@ -282,11 +286,10 @@ def apply_delegation(policy, d, actor, op, a):
             until = moment(a["at"]) + timedelta(hours=terms["hours"])
             need(moment(a["now"]) < until, "this has already run out")
             return {**terms, "by": actor, "at": a["at"], "until": until.isoformat(), "ended": None, "seq": 1}
-        need(d is not None, "no such delegation")
-        new = deepcopy(d)
         need(op == "revoke", f"unknown operation {op}")
+        new = deepcopy(d) if d else {"ended": None, "seq": 0}       # it may have overtaken the delegation, which then can't start any more
         role(policy, actor, "owner", "coordinator")         # stopping early is always safe
-        need(not d["ended"], "it was already ended")
+        need(not new["ended"], "it was already ended")
         new["ended"] = {"by": actor, "at": a["now"]}
         new["seq"] += 1
         return new

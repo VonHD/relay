@@ -59,10 +59,10 @@ def handle(body, desk=None, rerun=False, **who):
 @pytest.mark.parametrize("rerun, written", [(False, None), (True, LATER)])
 def test_what_the_gate_is_told_about_a_comment(rerun, written):
     first = {"request": "7", "written": written}
-    assert handle(f"/relay approve T {C[:7]}", rerun=rerun)[1] == [("von", "approve", "T", {**first, "sent": LATER, "commit": C})]
+    assert handle(f"/relay approve T {C}", rerun=rerun)[1] == [("von", "approve", "T", {**first, "sent": LATER, "commit": C})]
     forged = json.dumps({"why": "w", "request": "1", "written": "x", "sent": "x", "at": "x", "now": "x"})
     assert handle("/relay takeover T\n" + forged, rerun=rerun, app="claude")[1] == [("von via claude", "takeover", "T", {**first, "sent": LATER, "why": "w"})]
-    assert handle(f"/relay confirm n {note_id(NOTE)[:7]}", rerun=rerun)[1] == [("von", "confirm", "n", {**first, "commit": note_id(NOTE)})]
+    assert handle(f"/relay confirm n {note_id(NOTE)[:40]}", rerun=rerun)[1] == [("von", "confirm", "n", {**first, "commit": note_id(NOTE)})]
     assert handle("/relay note n\n" + json.dumps(NOTE), rerun=rerun)[1] == [("von", "note", "n", {**first, **NOTE})]
     assert handle("/relay delegate d\n" + forged, rerun=rerun)[1] == [("von", "delegate", "d", {**first, "at": LATER, "why": "w"})]
     assert handle("/relay revoke d", rerun=rerun)[1] == [("von", "revoke", "d", first)]
@@ -74,6 +74,9 @@ def test_what_people_get_back():
     assert handle("/relay cancel T")[0]["result"] == {} and handle("/relay note n\n{}")[0]["state"] == "recorded"
     assert handle("/relay delegate d")[0]["state"] == "delegated until 2026-01-01 13:00 UTC"
     assert handle(f"/relay adopt 12 {C}")[0] == {"ok": True, "result": {}, "state": "on main", "commit": C, "evidence": None}
+    early = Desk()
+    early.do = lambda *a, **k: {"ended": {"by": "von"}, "seq": 1}
+    assert handle("/relay revoke nihgt", early)[0]["state"].startswith("there was no delegation nihgt")        # a slip of the pen must not look like an end
     again = Desk()
     again.error = Repeated("again")
     assert handle("/relay claim T", again)[0]["result"] == {"run": "same"} and handle("/relay delegate d", again)[0]["ok"]
@@ -81,7 +84,8 @@ def test_what_people_get_back():
 
 
 @pytest.mark.parametrize("body, who, why", [
-    ("/relay approve T 0000000", {}, "not the commit"), ("/relay confirm n 0000000", {}, "text has changed"), ("/relay confirm other 0000000", {}, "text has changed"),
+    (f"/relay approve T {OLD}", {}, "not the commit"), (f"/relay confirm n {OLD}", {}, "text has changed"), (f"/relay confirm other {OLD}", {}, "text has changed"),
+    (f"/relay approve T {C[:39]}", {}, "all 40"), (f"/relay confirm n {note_id(NOTE)[:7]}", {}, "all 40"), (f"/relay adopt 12 {C[:12]}", {}, "all 40"),
     ("/relay approve T\n[1]", {}, "JSON object"), ("/relay approve T\n{", {}, "not valid JSON"), ("/relay advance T", {"login": "eve"}, "unknown account"),
     ("/relay cancel T", {"login": codex.LOGIN}, "gives no commands")])
 def test_comments_that_are_refused(body, who, why):
@@ -208,7 +212,7 @@ def test_findings_and_summaries_in_odd_forms():
 
 
 def test_a_task_without_a_commit_has_nothing_to_approve():
-    assert "not the commit" in handle("/relay approve T 0000000", Desk(commit=None))[0]["refused"]
+    assert "not the commit" in handle(f"/relay approve T {OLD}", Desk(commit=None))[0]["refused"]
 
 
 def test_refusals_and_repeats_on_a_pull_request():

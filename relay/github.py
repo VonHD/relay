@@ -3,8 +3,8 @@
 GitHub authenticates the commenter, so identity comes from the event and never from the text:
 `login` for a person or bot, `login via app` when a GitHub App acted for that login.
 
-    /relay approve TASK 1a2b3c4          a person, from a phone
-    /relay confirm NOTE 1a2b3c4          the same, for the exact words of a decision
+    /relay approve TASK <full commit id> a person, from a phone
+    /relay confirm NOTE <40 characters>  the same, for the exact words of a decision
     /relay delegate NAME                 the owner, followed by the terms as JSON
     /relay adopt 12 <full commit id>     the owner, for a pull request that changes the gate
     /relay claim TASK                    a launcher
@@ -60,6 +60,8 @@ def handle(gate, comment, rerun=False):
         if request is None:
             return None
         op, task, args, commit = request
+        # Two commits that share their first characters are quickly made, and the owner has seen only one of them.
+        need(op not in ("approve", "adopt", "confirm") or not commit or len(commit) == 40, "give all 40 characters of the id; STATE.md has the line to copy")
         need(not gate.policy()["actors"].get(identity(comment), {}).get("automatic"), "an automatic reviewer gives no commands")
         for k in ("request", "written", "sent", "at", "now"):    # these come from GitHub, never from the text
             args.pop(k, None)
@@ -78,6 +80,8 @@ def handle(gate, comment, rerun=False):
                 d = gate.do(who, op, task, **sent, **args)
             except Repeated:
                 d = gate.all("delegations", gate.fetch(LEDGER))[task]
+            if "until" not in d:
+                return {"ok": True, "result": {}, "state": f"there was no delegation {task}, and now none can start under that name", "commit": None, "evidence": None}
             result = {k: d[k] for k in ("paths", "merges", "automatic_review", "until")}
             return {"ok": True, "result": result, "state": "ended" if d["ended"] else f"delegated until {d['until'][:16].replace('T', ' ')} UTC", "commit": None, "evidence": None}
         if op == "adopt":

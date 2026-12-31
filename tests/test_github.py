@@ -47,11 +47,11 @@ def test_an_app_acting_for_the_owner_is_not_the_owner(lab):  # noqa: F811
     out = say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
     assert out["state"] == "checked"
     assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "verdict": "accept"}))["state"] == "reviewed"
-    assert "not owner" in say("human", f"/relay approve T {c[:7]}", "claude")["refused"]
-    assert "waiting on" in say("human", "/relay approve T 0000000")["refused"]
-    assert "not owner" in say("stranger", f"/relay approve T {c[:7]}")["refused"]
+    assert "not owner" in say("human", f"/relay approve T {c}", "claude")["refused"]
+    assert "waiting on" in say("human", "/relay approve T " + "0" * 40)["refused"]
+    assert "not owner" in say("stranger", f"/relay approve T {c}")["refused"]
     assert "unknown account" in say("stranger", "/relay advance T")["refused"]
-    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged" and lab.main() == c
+    assert say("human", f"/relay approve T {c}")["state"] == "merged" and lab.main() == c
 
 
 def reviewed(lab):  # noqa: F811
@@ -68,20 +68,20 @@ def reviewed(lab):  # noqa: F811
 def test_an_approval_that_waited_does_not_cover_a_scope_changed_meanwhile(lab):  # noqa: F811
     """GitHub can leave a comment waiting for many minutes. The same commit may by then be accepted for something else."""
     say, a, c = reviewed(lab)
-    waiting = comment("human", f"/relay approve T {c[:7]}")
+    waiting = comment("human", f"/relay approve T {c}")
     time.sleep(1.1)
     say("human", "/relay revise T\n" + json.dumps({"why": "weaker words", "spec": "Only a draft"}), "claude")
     a = say("human", "/relay resume T", "claude")["result"]
     say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
     assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "revision": 1, "verdict": "accept"}))["state"] == "reviewed"
     assert "changed after this was written" in github.handle(lab.gate, waiting)["refused"]
-    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+    assert say("human", f"/relay approve T {c}")["state"] == "merged"
 
 
 def test_a_scope_that_changes_while_the_approval_is_being_recorded(lab, monkeypatch):  # noqa: F811
     """Another gate gets in between reading the ledger and writing the approval, and goes all the way to a new acceptance."""
     say, a, c = reviewed(lab)
-    waiting, first, push = comment("human", f"/relay approve T {c[:7]}"), lab.gate, lab.gate.push
+    waiting, first, push = comment("human", f"/relay approve T {c}"), lab.gate, lab.gate.push
     other = lab.new_gate()
     say = lambda who, text, app=None: github.handle(other, comment(who, text, app))  # noqa: E731
 
@@ -100,7 +100,7 @@ def test_a_scope_that_changes_while_the_approval_is_being_recorded(lab, monkeypa
 
 def test_an_approval_that_waited_still_counts_when_only_other_events_came_first(lab):  # noqa: F811
     say, a, c = reviewed(lab)
-    waiting = comment("human", f"/relay approve T {c[:7]}")
+    waiting = comment("human", f"/relay approve T {c}")
     time.sleep(1.1)
     say("human", "/relay open U\n" + json.dumps(TASK), "claude")
     say("human", "/relay revise U\n" + json.dumps({"why": "x", "spec": "y"}), "claude")
@@ -111,7 +111,7 @@ def test_the_same_submit_sent_again_keeps_the_review(lab):  # noqa: F811
     """An author whose answer got lost tends to send it again."""
     say, a, c = reviewed(lab)
     assert "already submitted" in say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")["refused"]
-    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+    assert say("human", f"/relay approve T {c}")["state"] == "merged"
 
 
 def test_launcher_works_through_comments_only(lab, tmp_path):  # noqa: F811

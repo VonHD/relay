@@ -14,12 +14,13 @@ P = {"actors": {k: {"provider": v[0], "roles": list(v[1:]), "automatic": k == "b
      "agent_paths": ["src/", "relay/"], "owner_paths": ["src/own/"], "max_corrections": 2, "delegation": {"max_hours": 24, "max_merges": 10, "paths": ["src/"]}}
 STRICT = {**P, "owner_approves": True}
 ASK = {"spec": "s", "paths": ["src/x.py"], "acceptance": "def test_x(): pass"}
-PASS = {"commit": A, "ok": True, "problems": [], "tests": 1, "output": ""}
+M = "e" * 40
+PASS = {"commit": A, "ok": True, "problems": [], "tests": 1, "output": "", "main": M}
 YES = {"by": "bob", "provider": "Y", "commit": A, "verdict": "accept", "findings": []}
 # A task that has been through everything, so that a field somebody forgets to clear shows up.
 USED = {**ASK, "min_tests": 1, "max_corrections": 2, "needs_owner": False, "reserved": False, "delegation": None, "production": False, "attempt": 1, "corrections": 0,
         "revision": 1, "author": "ann", "run": "r1", "paused": {"why": "limit", "until": None}, "commit": A, "evidence": PASS, "review": YES, "approved": {"by": "owner", "commit": A},
-        "merged": None, "tried": [A], "superseded": [C], "asked": {"commit": A, "id": 1, "at": "t"}, "slanted": "why", "seq": 7}
+        "merged": None, "tried": [A], "superseded": [C], "asked": {"commit": A, "id": 1, "at": "t"}, "slanted": "why", "by": {A: ["ann"]}, "seq": 7}
 NEW = {"commit": B, "attempt": 1, "revision": 1}
 
 
@@ -47,7 +48,7 @@ CHECK = {**PASS, "attempt": 1, "revision": 1}
 
 def test_opening():
     t = apply(P, None, "boss", "open", ASK)
-    later = ("tried", "superseded", "asked", "slanted")
+    later = ("tried", "superseded", "asked", "slanted", "by")
     fresh = {**USED, **CLEAN, "state": "open", "attempt": 0, "revision": 0, "author": None, "run": None, "paused": None, "commit": None, "seq": 1}
     assert t == {k: v for k, v in fresh.items() if k not in later}
 
@@ -88,10 +89,10 @@ def test_opening_and_names():
      {"state": "working", "acceptance": "def test_a(): pass\ndef test_b(): pass", "min_tests": 2, "revision": 2, "superseded": [C, A, A], "tried": [], "asked": None, "run": None, "commit": None, **CLEAN}),
     ("reviewed", "owner", "revise", {"why": "w", "paths": ["src/own/x"]},
      {"state": "working", "paths": ["src/own/x"], "needs_owner": True, "revision": 2, "superseded": [C, A, A], "tried": [], "asked": None, "run": None, "commit": None, **CLEAN}),
-    ("working", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "paused": None, **CLEAN}),
+    ("working", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "by": {A: ["ann"], B: ["ann"]}, "paused": None, **CLEAN}),
     ("working", "ann", "submit", {"run": "r1", "commit": A}, {"state": "checking", "tried": [A, A], "paused": None, **CLEAN}),
-    ("checked", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "paused": None, **CLEAN}),
-    ("reviewed", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "paused": None, **CLEAN}),
+    ("checked", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "by": {A: ["ann"], B: ["ann"]}, "paused": None, **CLEAN}),
+    ("reviewed", "ann", "submit", {"run": "r1", "commit": B}, {"state": "checking", "commit": B, "tried": [A, B], "by": {A: ["ann"], B: ["ann"]}, "paused": None, **CLEAN}),
     ("checking", "gate", "checked", {**CHECK, "tests": 5}, {"state": "checked", "evidence": {**PASS, "tests": 5}}),
     ("checking", "gate", "checked", {**CHECK, "ok": False}, {"state": "failed", "corrections": 1, "evidence": {**PASS, "ok": False}}),
     ("checked", "gate", "asked", {"commit": A, "id": 2, "at": "u"}, {"asked": {"commit": A, "id": 2, "at": "u"}}),
@@ -180,6 +181,17 @@ def test_what_is_refused_for_another_reason(state, actor, op, args, why):
     refuses(task(state), actor, op, why, **args)
 
 
+def test_nobody_reviews_what_they_handed_in_before_a_takeover():
+    """Bob took over from Ann and handed in her commit unchanged."""
+    t = task("checked", author="bob", by={A: ["ann", "bob"]})
+    for who in ("ann", "ann2", "bob", "bot"):
+        refuses(t, who, "review", "own work|different provider", **ACCEPT)
+    assert steps(task("checked", author="bob", by={A: ["bob"], B: ["ann"]}), "ann", "review", **ACCEPT)["state"] == "reviewed"      # his own commit
+    del (old := task("checked"))["by"]          # from before this was written down
+    assert steps(old, "bob", "review", **ACCEPT)["state"] == "reviewed" and steps({**old, "state": "working"}, "ann", "submit", run="r1", commit=A)["by"] == {A: ["ann"]}
+    assert steps(task("working", author="bob"), "bob", "submit", run="r1", commit=A)["by"] == {A: ["ann", "bob"]}
+
+
 def test_reviews():
     same = {**P, "cross_provider_review": False}
     refuses(task("checked"), "ann", "review", "own work", same, **ACCEPT)
@@ -236,6 +248,8 @@ def test_the_limits_of_a_delegation():
     assert merges(t, now="2026-01-01T12:59:59+00:00") == "d" and not merges(t, now=D["until"])
     assert not merges(t, tasks={"other": {"delegation": "d"}}) and merges(t, tasks={"other": {"delegation": "e"}, "old": {}}) == "d"
     assert merges(t, {**D, "merges": 2}, tasks={"other": {"delegation": "d"}}) == "d"
+    assert not merges(t, policy={**STRICT, "delegation": {**P["delegation"], "paths": ["docs/"]}})          # the policy has become narrower since
+    assert not merges(t, {**D, "merges": 5}, {**STRICT, "delegation": {**P["delegation"], "max_merges": 1}}, tasks={"other": {"delegation": "d"}})
     bot = {**t, "review": {**YES, "by": "bot"}}
     assert merges(bot) == "d" and not merges(bot, {**D, "automatic_review": False}) and merges(t, {**D, "automatic_review": False}) == "d"
 
@@ -247,6 +261,10 @@ def test_starting_and_ending_a_delegation():
     assert apply_delegation(P, None, "owner", "delegate", TERMS) == D
     for hours, merges_ in ((1, 1), (24, 10)):
         assert apply_delegation(P, None, "owner", "delegate", {**TERMS, "hours": hours, "merges": merges_, "now": D["at"]})
+    early = apply_delegation(P, None, "owner", "revoke", {"now": NOW})          # it overtook the delegation
+    assert early == {"ended": {"by": "owner", "at": NOW}, "seq": 1}
+    with pytest.raises(Refused, match="used before"):
+        apply_delegation(P, early, "owner", "delegate", TERMS)
     assert apply_delegation(P, D, "boss", "revoke", {"now": NOW}) == {**D, "ended": {"by": "boss", "at": NOW}, "seq": 2}
 
 
@@ -260,7 +278,7 @@ def test_terms_the_owner_cannot_give(more, why):
 
 
 @pytest.mark.parametrize("d, actor, op, args, why", [
-    (None, "boss", "delegate", TERMS, "not owner"), (D, "owner", "delegate", TERMS, "used before"), (None, "owner", "revoke", {"now": NOW}, "no such"), (D, "owner", "extend", {"now": NOW}, "unknown operation"),
+    (None, "boss", "delegate", TERMS, "not owner"), (D, "owner", "delegate", TERMS, "used before"), (D, "owner", "extend", {"now": NOW}, "unknown operation"),
     (D, "bob", "revoke", {"now": NOW}, "not owner or coordinator"), ({**D, "ended": {"by": "x"}}, "owner", "revoke", {"now": NOW}, "already ended"),
     (None, "owner", "delegate", {k: v for k, v in TERMS.items() if k != "hours"}, "exactly"), (None, "owner", "delegate", {**TERMS, "at": "soon"}, "malformed")])
 def test_other_refusals_around_delegations(d, actor, op, args, why):

@@ -33,8 +33,8 @@ From then on, only the gate can change `main`. To change the gate itself, the ow
 
 ## Approving from a phone
 
-Comment on the control issue, with the first seven characters of the commit:
+Copy the line from `STATE.md` into a comment on the control issue. It names the whole commit, because two commits that begin alike are quickly made:
 
-    /relay approve TASK 1a2b3c4
+    /relay approve TASK 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d
 
 GitHub marks comments that an app writes for you, so a Claude cloud thread cannot approve as you. A program on your own computer that uses your GitHub login directly is not marked. Do not give one to an agent.

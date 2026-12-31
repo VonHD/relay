@@ -34,9 +34,10 @@ jobs:
           curl -fsS --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/meta | python3 -c 'import json,sys; [print("github.com", k) for k in json.load(sys.stdin)["ssh_keys"]]' | sudo tee /root/relay/known_hosts >/dev/null
           sudo cp "$GITHUB_EVENT_PATH" /root/relay/event.json
           cd "$RUNNER_TEMP/gate"
-          sudo env GITHUB_TOKEN="$GITHUB_TOKEN" RELAY_ATTEMPT="$GITHUB_RUN_ATTEMPT" RELAY_DIR=/root/relay/ledger.git RELAY_REMOTE="git@github.com:$GITHUB_REPOSITORY.git" \
-            GIT_SSH_COMMAND="ssh -i /root/relay/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/root/relay/known_hosts" \
-            python3 -m relay.github /root/relay/event.json
+          # Handed over in the environment: any program on the machine can read a command line.
+          export RELAY_ATTEMPT="$GITHUB_RUN_ATTEMPT" RELAY_DIR=/root/relay/ledger.git RELAY_REMOTE="git@github.com:$GITHUB_REPOSITORY.git"
+          export GIT_SSH_COMMAND="ssh -i /root/relay/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/root/relay/known_hosts"
+          sudo --preserve-env=GITHUB_TOKEN,RELAY_ATTEMPT,RELAY_DIR,RELAY_REMOTE,GIT_SSH_COMMAND python3 -m relay.github /root/relay/event.json
       - name: Say so if the gate failed
         if: failure()
         env:

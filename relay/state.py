@@ -21,14 +21,14 @@ def section(title, lines, empty="None."):
 def waiting(tasks, notes):
     for name, t in tasks.items():
         if t["state"] == "reviewed" and t["needs_owner"] and not t["approved"]:
-            yield f"**{name}**: approve commit `{t['commit'][:7]}`, reviewed by {line(t['review']['by'])}. Reply `/relay approve {name} {t['commit'][:7]}`"
+            yield f"**{name}**: approve commit `{t['commit'][:7]}`, reviewed by {line(t['review']['by'])}. Reply `/relay approve {name} {t['commit']}`"
         elif t["state"] == "escalated":
             yield f"**{name}**: corrections are used up. Reopen it with a new plan, or cancel it"
         elif t["paused"] and t["production"]:
             yield f"**{name}**: production work is paused ({line(t['paused']['why'])}). Only you can reassign it"
     for name, n in notes.items():
         if n["kind"] in ("decision", "commitment") and not n["confirmed_by"] and not n["settled"]:
-            yield f"**{name}**: is this {n['kind']} right? Reply `/relay confirm {name} {note_id(n)[:7]}`"
+            yield f"**{name}**: is this {n['kind']} right? Reply `/relay confirm {name} {note_id(n)[:40]}`"
 
 
 def task_line(name, t):

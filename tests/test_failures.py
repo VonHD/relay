@@ -73,7 +73,7 @@ def test_acting_on_a_stale_summary_changes_nothing(lab):  # noqa: F811
     stale = page(lab)
     lab.gate.do("owner", "approve", "T", commit=c)
     lab.gate.advance("T")
-    assert f"/relay approve T {c[:7]}" in stale
+    assert f"/relay approve T {c}" in stale
     for who in ("claude", "codex"):
         assert "**T**: merged" in lab.gate.catchup(who) and "/relay approve T" not in lab.gate.catchup(who)
         lab.refused(who, "claim", "T", match="task is merged")
@@ -150,7 +150,7 @@ def test_an_approval_that_never_counted_cannot_be_replayed_after_the_scope_chang
     a = say("human", "/relay claim T", "claude")["result"]
     c = lab.push(a, GOOD)
     say("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude")
-    early = comment("human", f"/relay approve T {c[:7]}")
+    early = comment("human", f"/relay approve T {c}")
     assert "nothing to approve" in github.handle(lab.gate, early)["refused"]        # not reviewed yet: never recorded
     say("human", "/relay revise T\n" + json.dumps(NARROW), "claude")
     a = say("human", "/relay resume T", "claude")["result"]
@@ -158,7 +158,7 @@ def test_an_approval_that_never_counted_cannot_be_replayed_after_the_scope_chang
     assert say("codex[bot]", "/relay review T\n" + json.dumps({"commit": c, "verdict": "accept", "revision": 1}))["state"] == "reviewed"
     assert "changed after this was written" in github.handle(lab.gate, early, rerun=True).get("refused", "")
     assert lab.gate.task("T")["approved"] is None
-    assert say("human", f"/relay approve T {c[:7]}")["state"] == "merged"
+    assert say("human", f"/relay approve T {c}")["state"] == "merged"
 
 
 def test_a_failed_owner_reassignment_cannot_be_replayed_onto_a_later_holder(lab):  # noqa: F811

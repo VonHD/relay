@@ -9,7 +9,8 @@ A small gate for work done by AI agents from different providers. It decides wha
 - One worker holds a task at a time. Silence never ends a claim; an authorized takeover does.
 - The gate runs the checks itself, on the exact commit, with tests the author cannot weaken.
 - Corrections are limited. After the limit, only the owner can reopen a task.
-- A reviewer from another provider must accept that commit. The owner must also approve it, unless the owner has delegated that for a while.
+- A change is merged only onto the `main` it was checked against. If `main` moved, it goes back to its author, and that costs no correction.
+- A reviewer from another provider must accept that commit, and nobody who handed it in can, also not after a takeover. The owner must also approve it, unless the owner has delegated that for a while.
 - Only the gate changes `main` and the ledger.
 
 It does not make tests unforgeable: hostile code under test can fake a report. That is why review is required as well.
@@ -48,7 +49,7 @@ The owner can let reviewed work merge without waiting, for a limited time. One c
     {"hours": 10, "merges": 5, "paths": ["tools/"], "automatic_review": true}
 
 - It replaces only the owner's approval. The gate's checks, the task's scope, the correction limit and a review by another provider all stay.
-- It ends by itself. The time counts from when the owner wrote the comment. The owner or a coordinator can end it sooner with `/relay revoke friday-night`. Nobody can extend it or use its name again.
+- It ends by itself. The time counts from when the owner wrote the comment. The owner or a coordinator can end it sooner with `/relay revoke friday-night`, even if that comment overtakes the first one. If the policy is made narrower, running delegations become narrower too. Nobody can extend it or use its name again.
 - `policy.json` holds the most it can ever cover: 24 hours, 10 merges, `demo/` and `tools/`. The gate, the workflows, files that steer agents, the owner's paths, production work and any task marked `needs_owner` always wait for the owner. That protects the task, not the idea: an agent could do the same work in a second, unmarked task. What must wait belongs outside the delegated folders.
 - `automatic_review` says whether a clean result from an automatic reviewer is enough. That is weaker than a review by an agent, because an author who tries can influence how it was asked for (see above).
 - Every such merge is recorded with the delegation's name and never as the owner's approval. `STATE.md` lists them.
@@ -66,6 +67,8 @@ No assistant's own memory is the record. After every event the gate rewrites `ST
 - Changing the assistant you talk to moves no task. Only claim, resume and an authorized takeover do.
 - Changing a task's scope keeps its name and holder, and voids earlier checks, reviews and approvals. Only the owner can let it touch more files.
 - The same request delivered twice acts once. Rerunning an old request is refused once its task has changed, so an old approval cannot be replayed.
+- The owner names a commit by all 40 characters. `STATE.md` has the line to copy. Two commits that begin alike are quickly made.
+- If an author replaces its branch after the decision to merge, the task is stuck until someone asks for `/relay advance TASK` half an hour later. It then goes back to the author.
 - GitHub can carry out a comment long after it was written. An approval doesn't count if the task's scope changed in between.
 - A worker that hits its usage limit suspends its task and still holds it.
 - A decision written by an agent stays "not confirmed" until the owner confirms those exact words.

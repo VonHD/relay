@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ from .rules import Refused, Repeated, need
 LEDGER = "refs/heads/relay-ledger"
 MAIN = "refs/heads/main"
 IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost", "TZ": "UTC"}
+GIVE_UP = 1800         # seconds. Longer than one run of the gate can take on GitHub
 ACCEPTANCE = "relay_acceptance/test_acceptance.py"
 
 
@@ -44,6 +46,15 @@ def clock():
 def order(request):
     """A transport's id as a number. One that is not a number says nothing about order."""
     return int(request) if str(request).isdecimal() else 0
+
+
+def own_file(path, owner, limit=20_000_000):
+    """What the code under test left in a plain file of its own. Anything else could lead to somebody else's file, or block."""
+    with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+        s = os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != owner or s.st_size > limit:
+            raise ValueError("not a plain file of its own")
+        return f.read(limit)
 
 
 class Conflict(Exception):
@@ -78,7 +89,7 @@ class Gate:
 
     def push(self, commit, ref, expect):
         r = subprocess.run(["git", "--git-dir", str(self.dir), "push", "-q", "--porcelain", f"--force-with-lease={ref}:{expect or ''}", self.remote, f"{commit}:{ref}"], capture_output=True, text=True)
-        if r.returncode:
+        if r.returncode and self.remote_commit(ref) != commit:      # it may have arrived although the answer did not
             lost = any(w in r.stdout + r.stderr for w in ("stale info", "fetch first", "non-fast-forward", "cannot lock ref", "failed to update ref", "reference already exists"))
             if lost or self.remote_commit(ref) != (expect or None):
                 raise Conflict(ref)
@@ -90,6 +101,9 @@ class Gate:
         if r.returncode not in (0, 1):
             raise RuntimeError(f"cannot compare {a[:7]} with {b[:7]}: {r.stderr.strip()}")
         return r.returncode == 0
+
+    def has(self, commit):
+        return self.git("cat-file", "-t", commit, check=False) == "commit"
 
     # -- ledger -----------------------------------------------------------------------------------
     def policy(self):
@@ -230,9 +244,15 @@ class Gate:
         for _ in range(5):
             main = self.fetch(MAIN)
             self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
-            if self.is_ancestor(t["commit"], main):
+            if not self.has(t["commit"]):
+                # Its branch was replaced. All of main is here, so it is not in main either, but another gate may be about to put it there.
+                began = max(e["at"] for e in self.history() if (e["folder"], e["name"], e["op"]) == ("tasks", task, "merge"))
+                need((rules.moment(clock()) - rules.moment(began)).total_seconds() > GIVE_UP, f"the branch of {task} was replaced after the decision to merge; ask for `/relay advance {task}` in half an hour, and it goes back to its author")
+                op = "outdated"
+            elif self.is_ancestor(t["commit"], main):
                 op = "merged"
-            elif not self.is_ancestor(main, t["commit"]):
+            # The paths were compared with the main of that moment. A commit that already holds a later main could undo parts of it.
+            elif t["evidence"].get("main") != main or not self.is_ancestor(main, t["commit"]):
                 op = "outdated"
             else:
                 try:
@@ -267,12 +287,12 @@ class Gate:
         policy, main = self.policy(), self.fetch(MAIN)
         problems, tests, output = [], 0, ""
         tip = self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
-        if not tip or self.git("cat-file", "-t", t["commit"], check=False) != "commit" or not self.is_ancestor(t["commit"], tip):
+        if not tip or not self.has(t["commit"]) or not self.is_ancestor(t["commit"], tip):
             return {"ok": False, "problems": ["the submitted commit is no longer on its branch"], "tests": 0, "output": ""}
         base = self.git("merge-base", main, t["commit"], check=False)
         if not base:
             return {"ok": False, "problems": ["shares no history with main"], "tests": 0, "output": ""}
-        fields = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"]).split("\0")
+        fields = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"], raw=True).decode(errors="replace").strip().split("\0")
         changed = [(meta.split()[1], path) for meta, path in zip(fields[::2], fields[1::2])]
         if not changed:
             problems.append("no changes")
@@ -285,7 +305,7 @@ class Gate:
                 problems.append(f"files that steer agents or tests can't be changed by a task: {path}")
         if not problems:
             problems, tests, output = self.run_checks(policy, t, base)
-        return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:]}
+        return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:], "main": main}
 
     def unpack(self, commit, tree, *paths):
         """Every file, as a checkout would have it. `git archive` would obey a .gitattributes that hides some."""
@@ -298,8 +318,10 @@ class Gate:
     def run_checks(self, policy, t, base):
         top = Path(tempfile.mkdtemp(prefix="relay-check-"))
         try:
-            tree = top / "tree"
-            tree.mkdir()
+            top.chmod(0o711)                    # the code under test owns `home` and nothing else, so it can't replace what the gate reads
+            home = top / "home"
+            tree = home / "tree"
+            tree.mkdir(parents=True)
             self.unpack(t["commit"], tree)
             # Tests that main already has are restored, so a change cannot weaken them.
             protected = [p for p in policy["protected_tests"] if self.git("ls-tree", base, p.rstrip("/"))]
@@ -307,13 +329,14 @@ class Gate:
                 self.unpack(base, tree, *protected)
             (tree / ACCEPTANCE).parent.mkdir(exist_ok=True)
             (tree / ACCEPTANCE).write_text(t["acceptance"])
-            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(top), "PYTHONPATH": str(tree / policy["check"]["pythonpath"]), "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
+            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "PYTHONPATH": str(tree / policy["check"]["pythonpath"]), "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
             drop = {}
             if os.geteuid() == 0:               # never run a candidate's code as root
-                subprocess.run(["chown", "-R", "nobody", str(top)], check=True)
+                subprocess.run(["chown", "-R", "nobody", str(home)], check=True)
                 drop = {"user": "nobody", "group": "nogroup", "extra_groups": []}
-            cmd = [sys.executable if c == "python3" else c for c in policy["check"]["command"]] + [ACCEPTANCE, f"--junitxml={top}/report.xml"]
-            with open(top / "output.txt", "wb") as out:
+            cmd = [sys.executable if c == "python3" else c for c in policy["check"]["command"]] + [ACCEPTANCE, f"--junitxml={home}/report.xml"]
+            with open(top / "output.txt", "w+b", opener=lambda path, flags: os.open(path, flags, 0o600)) as out:
+                owner = home.stat().st_uid
                 p = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, **drop)
                 try:
                     code = p.wait(policy["check"]["timeout"])
@@ -325,12 +348,13 @@ class Gate:
                     except ProcessLookupError:
                         pass
                     p.wait()
-            output = (top / "output.txt").read_text(errors="replace")
+                out.seek(max(0, out.seek(0, os.SEEK_END) - 12000))
+                output = out.read().decode(errors="replace")
             if code is None:
                 return ["checks timed out"], 0, output
             try:
-                cases = list(ET.parse(top / "report.xml").iter("testcase"))
-            except (OSError, ET.ParseError):
+                cases = list(ET.fromstring(own_file(home / "report.xml", owner)).iter("testcase"))
+            except (OSError, ValueError, ET.ParseError):
                 return ["checks ended without a report"], 0, output
             ran = [c for c in cases if c.find("skipped") is None]
             accepted = [c for c in ran if c.get("classname", "").startswith("relay_acceptance.") and c.find("failure") is None and c.find("error") is None]
