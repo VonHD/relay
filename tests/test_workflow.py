@@ -8,6 +8,7 @@ from test_gate import GOOD, ROOT, TASK, lab, sh  # noqa: F401
 from test_github import comment, set_accounts
 
 from relay import checks, github
+from relay.gate import LEDGER, MAIN, Gate
 
 JOBS = yaml.safe_load((ROOT / ".github/workflows/relay.yml").read_text())["jobs"]
 BREAKS = "\ndef value():\n    return 7\nimport os, atexit\nos.write(1, b'x' * 9000)\natexit.register(lambda: open(os.environ['HOME'] + '/report.xml', 'w').write({!r}))\n"
@@ -21,7 +22,7 @@ def test_only_jobs_that_run_nothing_from_a_task_hold_anything():
     assert keyed == {"gate", "record"} == set(JOBS) - {"check"} and all(JOBS[n]["environment"] == "relay-gate" for n in keyed)
     for n in keyed:
         runs = " ".join(s["run"] for s in JOBS[n]["steps"])
-        assert "python3" not in runs and re.findall(r"start\.sh (\w+)", runs) == [n]
+        assert "python3" not in runs and set(re.findall(r"start\.sh (\w+)", runs)) == {n}
     assert "always()" in JOBS["record"]["if"]                     # or a check that broke down would leave its task stuck
 
 
@@ -114,6 +115,53 @@ def test_a_task_left_in_the_middle_can_be_picked_up(lab, github_runs):  # noqa: 
     assert github_runs("human", "/relay advance T", "claude")["state"] == "checked"
 
 
+def test_a_result_is_never_about_another_commit_than_its_order(lab, github_runs, monkeypatch):  # noqa: F811
+    """Another gate acts after this one has read the task: the first commit fails, and a better one is handed in."""
+    bad, _ = handed_in(lab, github_runs, {"src/value.py": "def value():\n    return 8\n"})
+    a, who, other, real, fired = lab.gate.task("T"), "human via claude", lab.new_gate(), Gate.task, []
+    lab.gate.do(who, "submit", "T", run=a["run"], commit=bad)
+
+    def task(self, name):
+        t = real(self, name)
+        if self.elsewhere and not fired:
+            fired.append(other.advance("T")["state"])
+            lab.push({"branch": "relay/T/a1"}, GOOD)
+            other.do(who, "submit", "T", run=a["run"])
+        return t
+    monkeypatch.setattr(Gate, "task", task)
+    seen = []
+    answer = github_runs("human", "/relay advance T", "claude", between=lambda r: seen.append(r) or r)
+    assert fired == ["failed"] and answer["state"] == "checked" and answer["commit"] != bad and json.loads(seen[0])["problems"] == []
+
+
+def test_an_order_that_does_not_fit_its_ledger_is_not_carried_out(lab):  # noqa: F811
+    lab.deliver()
+    t, main = lab.gate.task("T"), lab.gate.fetch(MAIN)
+    order = {"task": "T", "attempt": 1, "revision": 0, "commit": t["commit"], "main": main, "base": main, "ledger": lab.gate.fetch(LEDGER)}
+    assert lab.gate.examine(order)[0] == []
+    for k, v in {"commit": main, "revision": 1}.items():
+        assert lab.gate.examine({**order, k: v})[0] == ["the order does not fit the ledger it names"]
+
+
+def test_a_change_too_big_to_look_at_fails(lab):  # noqa: F811
+    """Fourteen small git objects can unfold to 10^12 paths."""
+    lab.open(paths=["src/"])
+    a, g = lab.gate.do("claude", "claim", "T"), lab.gate
+    main = g.fetch(MAIN)
+    tree = g.git("mktree", stdin=f"100644 blob {g.git('hash-object', '-w', '--stdin', stdin=b'x')}\tf\n".encode())
+    for _ in range(12):
+        tree = g.git("mktree", stdin="".join(f"040000 tree {tree}\td{i}\n" for i in range(10)).encode())
+    top = g.git("mktree", stdin=(g.git("ls-tree", main).replace(g.git("rev-parse", f"{main}:src"), tree) + "\n").encode())
+    c = g.git("commit-tree", top, "-p", main, stdin=b"x")
+    g.push(c, f"refs/heads/{a['branch']}", None)
+    real = g.git_limited
+    g.git_limited = lambda *k: real(*k, seconds=2)
+    g.do("claude", "submit", "T", run=a["run"])
+    t = g.advance("T")
+    assert t["state"] == "failed" and t["evidence"]["problems"] == ["too many changes to look at"]
+    assert real("log", "--format=%H", main, most=10) is None and len(real("log", "-1", "--format=%H", main)) == 41
+
+
 # -- what the checks make of odd changes ---------------------------------------------------
 @pytest.mark.parametrize("name", ["..", ".git", ".GIT", "."])
 def test_no_path_leads_out_of_the_tree(lab, tmp_path, name):  # noqa: F811
@@ -138,6 +186,10 @@ def test_a_link_that_main_has_is_never_written_through(lab, tmp_path):  # noqa: 
     lab.push({"branch": "y"}, {"src/more/f.py": "x"})
     checks.unpack(g, g.fetch("refs/heads/y"), tree)
     assert (tree / "src/more/f.py").read_text() == "x" and not list(out.iterdir())
+    (tree / "src/app.py").unlink()
+    (tree / "src/app.py").symlink_to(out)
+    checks.unpack(g, g.fetch(MAIN), tree)
+    assert (tree / "src/app.py").read_text() == "x = 1\n" and not (tree / "src/app.py").is_symlink() and not list(out.iterdir())
 
 
 @pytest.mark.parametrize("report", ['<?xml version="1.0" encoding="nope"?><a/>', "<a>", ""])
@@ -187,6 +239,13 @@ def test_a_long_task_can_still_be_claimed(lab):  # noqa: F811
     assert len(text) < 60_000 and answer["result"]["run"] in text and "relay-ledger" in text
 
 
+def test_a_long_review_can_be_answered():
+    many = {"problems": ["問題点" * 3900, *["x" * 900] * 300]}
+    text = github.reply_text(1, {"ok": True, "result": {}, "state": "failed", "commit": None, "evidence": many})
+    assert len(text) < 60_000 and "281 more" in text
+    json.loads(text.split("```json\n")[1].split("\n```")[0])
+
+
 @pytest.mark.parametrize("key", ["op", "task", "actor", "self"])
 def test_arguments_can_not_replace_the_first_line(lab, key):  # noqa: F811
     set_accounts(lab)
@@ -200,5 +259,5 @@ def test_the_policy_is_read_from_the_main_it_is_recorded_with(lab, monkeypatch):
     lab.gate.do("claude", "submit", "T", run=a["run"])
     asked, real = [], type(lab.gate).policy
     monkeypatch.setattr(type(lab.gate), "policy", lambda self, main=None: asked.append(main) or real(self, main))
-    _, order = lab.gate.look("T", lab.gate.task("T"))
+    _, order = lab.gate.look("T", lab.gate.task("T"), lab.gate.fetch(LEDGER))
     assert asked == [order["main"]]

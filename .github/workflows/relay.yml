@@ -81,6 +81,19 @@ jobs:
           git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
           cd "$RUNNER_TEMP/gate"
           relay/start.sh record
+      - name: If that result was too big to hand over, record that there is none
+        if: failure()
+        env:
+          RELAY_DEPLOY_KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELAY_ORDER: ${{ needs.gate.outputs.order }}
+        run: |
+          set -euo pipefail
+          # The step before never even started. Any other failure stays one.
+          [ ! -e "$RUNNER_TEMP/gate" ]
+          git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          cd "$RUNNER_TEMP/gate"
+          relay/start.sh record
       - name: Say so if the gate failed
         if: failure()
         env:

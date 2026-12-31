@@ -60,7 +60,7 @@ def looked_at(lab):  # noqa: F811
     def look(files=None, commit=None, paths=("src/",), push=True):
         if push:
             made = lab.push(a, files or GOOD)
-        problems, order = lab.gate.look("T", {"attempt": 1, "revision": 0, "commit": commit or made, "paths": list(paths)})
+        problems, order = lab.gate.look("T", {"attempt": 1, "revision": 0, "commit": commit or made, "paths": list(paths)}, lab.gate.fetch(LEDGER))
         assert problems or (order["commit"], order["main"], order["base"]) == (commit or made, lab.main(), lab.main())
         return problems
     look.lab, look.branch = lab, a["branch"]

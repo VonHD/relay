@@ -5,8 +5,11 @@ is a compare-and-swap push, so any number of gate processes can run and only one
 """
 import json
 import os
+import resource
+import signal
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -59,6 +62,25 @@ class Gate:
         if check and r.returncode:
             raise RuntimeError(f"git {args[0]}: {r.stderr.decode().strip()}")
         return r.stdout if raw else r.stdout.decode().strip()
+
+    def git_limited(self, *args, seconds=60, most=20_000_000):
+        """For what a task's commit can blow up: a few objects can unfold to billions of paths. None if it is too much."""
+        limit = lambda: resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))  # noqa: E731
+        with subprocess.Popen(["git", "--git-dir", str(self.dir), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True, preexec_fn=limit) as p:
+            def end():
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)        # git may have started others
+                except ProcessLookupError:
+                    pass
+            stop = threading.Timer(seconds, end)
+            stop.start()
+            try:
+                out = p.stdout.read(most + 1)
+                if len(out) > most:
+                    end()
+                return out if p.wait() == 0 and len(out) <= most else None
+            finally:
+                stop.cancel()
 
     def remote_commit(self, ref):
         """ls-remote also lists refs that only end in this name, such as refs/heads/x/refs/heads/main."""
@@ -219,7 +241,10 @@ class Gate:
         t = self.task(task)
         try:
             if t["state"] == "checking":
-                problems, order = self.look(task, t)
+                ledger = self.fetch(LEDGER)
+                t = self.read(task, ledger)     # both from one moment, or the order could name one commit and its ledger another
+                need(t["state"] == "checking", "another gate was faster")
+                problems, order = self.look(task, t, ledger)
                 if not problems and self.elsewhere:
                     self.order = order          # another machine runs the checks, and `report` records what they found
                     return t
@@ -272,10 +297,10 @@ class Gate:
             raise Refused("main moved at the same moment, so nothing was changed; bring the pull request up to date and send its new commit") from None
         return done
 
-    def look(self, task, t):
+    def look(self, task, t, ledger):
         """What git alone can tell about the submitted commit: (problems, order). Nothing of it is run or checked out
         here. The order names everything the checks need, so that their result can't be about anything else."""
-        main, ledger = self.fetch(MAIN), self.fetch(LEDGER)
+        main = self.fetch(MAIN)
         policy, problems = self.policy(main), []
         order = {"task": task, **{k: t[k] for k in ("commit", "attempt", "revision")}, "main": main, "ledger": ledger, "base": None}
         tip = self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
@@ -284,7 +309,10 @@ class Gate:
         order["base"] = base = self.git("merge-base", main, t["commit"], check=False)
         if not base:
             return ["shares no history with main"], order
-        fields = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"], raw=True).decode(errors="replace").strip().split("\0")
+        diff = self.git_limited("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"])
+        if diff is None:
+            return ["too many changes to look at"], order
+        fields = diff.decode(errors="replace").strip().split("\0")
         changed = [(meta.split()[1], path) for meta, path in zip(fields[::2], fields[1::2])]
         if not changed:
             problems.append("no changes")
@@ -303,7 +331,10 @@ class Gate:
             self.fetch(ref)
         if not self.has(order["commit"]):
             return ["the submitted commit is no longer on its branch"], 0, ""
-        return checks.run(self, self.policy(order["main"]), self.read(order["task"], order["ledger"]), order["base"])
+        t = self.read(order["task"], order["ledger"])
+        if any(t[k] != order[k] for k in ("commit", "attempt", "revision")):
+            return ["the order does not fit the ledger it names"], 0, ""
+        return checks.run(self, self.policy(order["main"]), t, order["base"])
 
     def report(self, order, problems, tests=0, output=""):
         """Record what the checks found about the commit that the order named."""

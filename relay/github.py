@@ -211,12 +211,22 @@ def api(method, path, body=None, token=None):
         return json.load(r)
 
 
+def cut(x, most):
+    """The same answer with long texts and lists cut."""
+    if isinstance(x, dict):
+        return {k: cut(v, most) for k, v in x.items()}
+    if isinstance(x, list):
+        return [cut(v, most) for v in x[:20]] + ([f"… and {len(x) - 20} more"] if len(x) > 20 else [])
+    return x[:most] + "… (cut; the branch relay-ledger has it all)" if isinstance(x, str) and len(x) > most else x
+
+
 def reply_text(comment_id, answer):
+    for most in (1000, 200, 40):
+        if len(json.dumps(answer)) > 50_000:        # GitHub takes 65,536 characters
+            answer = cut(answer, most)
     if not answer["ok"]:
         head = f"Refused: {answer['refused']}"
     else:
-        long = {k for k in ("spec", "previous") if len(json.dumps(answer["result"].get(k))) > 5000} if len(json.dumps(answer)) > 50_000 else ()
-        answer = {**answer, "result": {**answer["result"], **{k: "too long for a comment; it is in the task's file on the branch relay-ledger" for k in long}}}
         head = f"State: **{answer['state']}**" + (f" at `{answer['commit'][:7]}`" if answer["commit"] else "")
     data = json.dumps(answer, indent=1).replace("```", "'''").replace("@", "\\u0040")    # the same JSON, but quoting a request does not repeat it
     return f"{MARK.format(comment_id)}\n{head}\n\n<details><summary>Details</summary>\n\n```json\n{data}\n```\n\n</details>"
@@ -274,7 +284,7 @@ class RemoteGate(Gate):
                     result = answer["result"]
                     if op in ("claim", "resume"):
                         t = self.task(task)             # the comment may have been too short for these
-                        result.update(spec=t["spec"], previous=t["evidence"])
+                        result.update(spec=t["spec"], paths=t["paths"], previous=t["evidence"])
                     return result
             time.sleep(5)
         raise Refused("the gate did not answer in time; read the ledger before asking again")
