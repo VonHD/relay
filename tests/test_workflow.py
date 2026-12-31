@@ -1,6 +1,7 @@
 """The workflow's three jobs, played with the real entry points. The job that runs code from a task must have nothing worth taking."""
 import json
 import re
+import subprocess
 
 import pytest
 import yaml
@@ -24,6 +25,27 @@ def test_only_jobs_that_run_nothing_from_a_task_hold_anything():
         runs = " ".join(s["run"] for s in JOBS[n]["steps"])
         assert "python3" not in runs and set(re.findall(r"start\.sh (\w+)", runs)) == {n}
     assert "always()" in JOBS["record"]["if"]                     # or a check that broke down would leave its task stuck
+
+
+@pytest.mark.parametrize("result, clones, recorded", [("ok", [0], ["ok"]), ("ok", [1, 0], []), ("x" * 200_000, [0], [""])])
+def test_only_a_result_too_big_to_hand_over_is_recorded_as_none(tmp_path, result, clones, recorded):
+    """The real steps of `record`, with a stand-in for git. A clone that fails for a moment must not cost the author a correction."""
+    (tmp_path / "clones").write_text("".join(f"{c}\n" for c in clones))
+    (tmp_path / "git").write_text(f"""#!/bin/bash
+cd {tmp_path}; code=$(head -1 clones); sed -i 1d clones; [ "$code" = 0 ] || exit 128
+mkdir -p gate/relay; printf '#!/bin/bash\\necho "[$RELAY_RESULT]" >> {tmp_path}/recorded\\n' > gate/relay/start.sh; chmod +x gate/relay/start.sh
+""")
+    (tmp_path / "git").chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "GITHUB_REPOSITORY": "o/r"}
+    failed = False
+    for step in JOBS["record"]["steps"][:2]:
+        if failed == (step.get("if") == "failure()"):
+            try:
+                failed = subprocess.run(["bash", "-c", step["run"]], env={**env, **({"RELAY_RESULT": result} if "RELAY_RESULT" in step["env"] else {})}, capture_output=True).returncode != 0
+            except OSError:             # as on GitHub: too long for the environment of a program
+                failed = True
+    f = tmp_path / "recorded"
+    assert (f.read_text().split() if f.exists() else []) == [f"[{r}]" for r in recorded]
 
 
 @pytest.fixture

@@ -78,6 +78,7 @@ jobs:
           RELAY_RESULT: ${{ needs.check.outputs.result }}
         run: |
           set -euo pipefail
+          touch "$RUNNER_TEMP/started"
           git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
           cd "$RUNNER_TEMP/gate"
           relay/start.sh record
@@ -90,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           # The step before never even started. Any other failure stays one.
-          [ ! -e "$RUNNER_TEMP/gate" ]
+          [ ! -e "$RUNNER_TEMP/started" ]
           git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
           cd "$RUNNER_TEMP/gate"
           relay/start.sh record
