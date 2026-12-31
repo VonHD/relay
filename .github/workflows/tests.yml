@@ -2,6 +2,8 @@ name: Tests
 on: pull_request
 permissions:
   contents: read
+env:
+  COMMIT: ${{ github.event.pull_request.head.sha }}
 jobs:
   tests:
     runs-on: ubuntu-24.04
@@ -15,5 +17,59 @@ jobs:
           sudo python3 -m pip install -q --break-system-packages pytest==9.1.1 pytest-xdist==3.9.0 pyyaml
           python3 -m pytest -q -n 4 tests tools/tests
           TZ=Asia/Manila python3 -m pytest -q -n 4 tests/test_automatic_review.py
+  # Comments always start the workflow that is on main, so a changed gate could not be tried before it counts. These three
+  # jobs play its parts here: the start with a made-up key, and the checks on a commit that passed them long ago.
+  rehearse-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      order: ${{ steps.run.outputs.order }}
+    steps:
+      - id: run
         env:
-          COMMIT: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          cd "$RUNNER_TEMP/gate"
+          git fetch -q origin "$COMMIT"
+          git checkout -q "$COMMIT"
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/made-up"
+          echo '{"comment": {"id": 1, "body": "no request"}, "issue": {"number": 1}, "repository": {"full_name": "o/r"}}' > "$RUNNER_TEMP/event.json"
+          RELAY_DEPLOY_KEY="$(cat "$RUNNER_TEMP/made-up")" GITHUB_EVENT_PATH="$RUNNER_TEMP/event.json" relay/start.sh gate
+          # GitHub is recognised by its own host keys, and turns the made-up key away.
+          at="$RUNNER_TEMP/relay"
+          ssh -i "$at/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$at/known_hosts" -T git@github.com 2>&1 | tee /dev/stderr | grep -q "Permission denied (publickey)"
+          echo 'order={"task": "task-waits", "commit": "f2da9534025e7da75fe3295c66a7f0af47f4b874", "attempt": 1, "revision": 0, "main": "71a6e5269b33309bb3882c28606f07d74d505553", "ledger": "d279f29e458512ae67ce96271de18d5628e43b4f", "base": "71a6e5269b33309bb3882c28606f07d74d505553"}' >> "$GITHUB_OUTPUT"
+  rehearse-check:
+    needs: rehearse-gate
+    if: needs.rehearse-gate.outputs.order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      result: ${{ steps.run.outputs.result }}
+    steps:
+      - id: run
+        env:
+          RELAY_ORDER: ${{ needs.rehearse-gate.outputs.order }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$COMMIT/.github/workflows/relay.yml" > relay.yml
+          /usr/bin/python3 -c 'import yaml; print(yaml.safe_load(open("relay.yml"))["jobs"]["check"]["steps"][0]["run"])' > run.sh
+          grep -q 'cd "$RUNNER_TEMP/gate"' run.sh
+          sed -i 's|^cd "$RUNNER_TEMP/gate"$|&; git fetch -q origin "$COMMIT"; git checkout -q "$COMMIT"|' run.sh
+          bash run.sh
+  rehearse-record:
+    needs: [rehearse-gate, rehearse-check]
+    if: always() && needs.rehearse-gate.outputs.order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RELAY_RESULT: ${{ needs.rehearse-check.outputs.result }}
+        run: |
+          set -euo pipefail
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch -q origin "$COMMIT"
+          git checkout -q "$COMMIT"
+          python3 -c 'import os; from relay import checks; r = checks.reading(os.environ["RELAY_RESULT"]); print(r); assert r[:2] == ([], 5)'
