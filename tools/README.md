@@ -43,3 +43,15 @@ committer time. Git does not record the actual push time in a clone.
 After takeover, the previous attempt's branch stays visible until the next
 claim. Check the holder and pause details before continuing. Silence never
 releases a claim.
+
+## Ready to adopt
+
+Before asking the owner to post `/relay adopt`, look whether the pull request's latest commit has what it needs. This reads GitHub through the `gh` command and changes nothing.
+
+```sh
+python3 -m tools.ready OWNER/REPOSITORY NUMBER
+```
+
+It names what is missing: passing tests on GitHub, an up-to-date branch, and a clean review by Codex of that exact commit after a plain request. If nothing is missing, it prints the line for the owner to copy.
+
+It can't see a deleted review request, and it knows only Codex as a reviewer. When Codex wrote the change, or another reviewer checked it, read the review yourself. A clean page is no approval and the gate doesn't use it.
