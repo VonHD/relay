@@ -65,3 +65,21 @@ What it can't tell:
 - What a service reports as a commit status instead of a check.
 
 It knows only Codex as a reviewer. A clean page is no approval, and the gate doesn't use it.
+
+## Who tasks wait for
+
+From the root of a full clone, refresh the ledger, then print a read-only
+Markdown table.
+
+```sh
+git fetch origin refs/heads/relay-ledger:refs/remotes/origin/relay-ledger
+python3 -m tools.waits
+```
+
+Each task's time is split by who had to act: nobody (not claimed yet), the
+worker, the gate, a reviewer or the owner. Unfinished tasks run until now.
+The last row adds up all tasks. Corrections are failed checks and rejected
+reviews. Handoffs are takeovers.
+
+The time for `owner` includes the time before the owner has seen the request,
+so it measures waiting, not effort. The time for `worker` includes pauses.

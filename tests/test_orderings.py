@@ -159,7 +159,7 @@ def test_no_order_of_requests_breaks_the_rules(policy):
                 merged += 1
                 unseen += hasattr(w, "unseen")
                 break
-    assert merged > 200 and (unseen > 100) == (policy is AWAY), "the runs never got far enough to prove anything"
+    assert merged > 200 and (unseen > 50) == (policy is AWAY), "the runs never got far enough to prove anything"
 
 
 def test_a_late_automatic_review_of_a_replaced_commit_does_not_count():

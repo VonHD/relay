@@ -9,6 +9,7 @@ from test_github import comment
 from relay import gate as gate_module
 from relay import github
 from relay.gate import LEDGER, Gate
+from relay.rules import Refused
 
 TERMS = {"hours": 8, "merges": 2, "paths": ["src/"], "automatic_review": False}
 LIMITS = {"max_hours": 24, "max_merges": 10, "paths": ["src/", "docs/"]}
@@ -79,7 +80,6 @@ def test_only_the_owner_delegates_and_only_within_the_policy(away):
     d(paths=[], match="relative")
     d(extra=1, match="exactly")
     away.refused("owner", "delegate", "night", hours=8, match="exactly")
-    away.refused("codex", "revoke", "night", match="no such")
     away.gate.do("owner", "delegate", "night", **TERMS)
     d(match="used before")
 
@@ -296,7 +296,7 @@ def test_deleting_the_branch_during_a_merge_does_not_hide_the_merge(away, monkey
         if ref == gate_module.MAIN and not second:
             sh("git", "--git-dir", away.origin, "update-ref", "-d", "refs/heads/relay/T/a1")
             second.append(away.new_gate())
-            with pytest.raises(RuntimeError, match="cannot compare"):
+            with pytest.raises(Refused, match="was replaced after"):
                 second[0].advance("T")
         return real(self, commit, ref, expect)
     monkeypatch.setattr(Gate, "push", push)

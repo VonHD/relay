@@ -17,26 +17,84 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
+    outputs:
+      order: ${{ steps.run.outputs.order }}
     steps:
       - name: Run the gate
+        id: run
         env:
           RELAY_DEPLOY_KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
-          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1
-          # The key belongs to root. Code under test runs as `nobody` and cannot read it.
-          sudo install -d -m 700 /root/relay
-          printf '%s\n' "$RELAY_DEPLOY_KEY" | sudo tee /root/relay/key >/dev/null
-          sudo chmod 600 /root/relay/key
-          sudo ssh-keygen -y -P '' -f /root/relay/key >/dev/null || { echo "::error::RELAY_DEPLOY_KEY is damaged or has a passphrase. Make a new key without one (docs/setup.md)."; exit 1; }
-          curl -fsS --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/meta | python3 -c 'import json,sys; [print("github.com", k) for k in json.load(sys.stdin)["ssh_keys"]]' | sudo tee /root/relay/known_hosts >/dev/null
-          sudo cp "$GITHUB_EVENT_PATH" /root/relay/event.json
           cd "$RUNNER_TEMP/gate"
-          sudo env GITHUB_TOKEN="$GITHUB_TOKEN" RELAY_ATTEMPT="$GITHUB_RUN_ATTEMPT" RELAY_DIR=/root/relay/ledger.git RELAY_REMOTE="git@github.com:$GITHUB_REPOSITORY.git" \
-            GIT_SSH_COMMAND="ssh -i /root/relay/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/root/relay/known_hosts" \
-            python3 -m relay.github /root/relay/event.json
+          relay/start.sh gate
+      - name: Say so if the gate failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -f body="The gate stopped with an error, so read STATE.md before assuming anything was recorded. Running the job again is safe. [Log]($RUN)" --silent
+  check:
+    # The only job that runs code from a task. It has no key, no secret and a token without rights, and its machine is thrown away.
+    needs: gate
+    if: needs.gate.outputs.order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    outputs:
+      result: ${{ steps.run.outputs.result }}
+    steps:
+      - name: Run the checks
+        id: run
+        env:
+          RELAY_ORDER: ${{ needs.gate.outputs.order }}
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          cd "$RUNNER_TEMP/gate"
+          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1
+          export RELAY_DIR="$RUNNER_TEMP/ledger.git" RELAY_REMOTE="https://github.com/$GITHUB_REPOSITORY"
+          # As root, only so that the code under test can run as `nobody`.
+          sudo --preserve-env=RELAY_ORDER,RELAY_DIR,RELAY_REMOTE,GITHUB_OUTPUT /usr/bin/python3 -m relay.github check -
+  record:
+    # Also after a check that broke down: that counts as failed, or the author could never send a correction.
+    needs: [gate, check]
+    if: always() && needs.gate.outputs.order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: relay-gate          # holds the deploy key; must be limited to the main branch
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Record what the checks found
+        env:
+          RELAY_DEPLOY_KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELAY_ORDER: ${{ needs.gate.outputs.order }}
+          RELAY_RESULT: ${{ needs.check.outputs.result }}
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/started"
+          git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          cd "$RUNNER_TEMP/gate"
+          relay/start.sh record
+      - name: If that result was too big to hand over, record that there is none
+        if: failure()
+        env:
+          RELAY_DEPLOY_KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELAY_ORDER: ${{ needs.gate.outputs.order }}
+        run: |
+          set -euo pipefail
+          # The step before never even started. Any other failure stays one.
+          [ ! -e "$RUNNER_TEMP/started" ]
+          git clone -q --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/gate"
+          cd "$RUNNER_TEMP/gate"
+          relay/start.sh record
       - name: Say so if the gate failed
         if: failure()
         env:
