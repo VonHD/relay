@@ -7,7 +7,7 @@ A small gate for work done by AI agents from different providers. It decides wha
 ## What it enforces
 
 - One worker holds a task at a time. Silence never ends a claim; an authorized takeover does.
-- The gate runs the checks itself, on the exact commit, with tests the author cannot weaken.
+- The gate has the checks run on the exact commit, with tests the author cannot weaken. On GitHub this happens on a separate machine that never holds the gate's key, a secret or a right to write. The gate only compares paths and commits with git, and reads the result as data.
 - Corrections are limited. After the limit, only the owner can reopen a task.
 - A change is merged only onto the `main` it was checked against. If `main` moved, it goes back to its author, and that costs no correction.
 - A reviewer from another provider must accept that commit, and nobody who handed it in can, also not after a takeover. The owner must also approve it, unless the owner has delegated that for a while.

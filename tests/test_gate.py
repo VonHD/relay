@@ -356,15 +356,15 @@ def test_a_slow_check_of_an_earlier_scope_does_not_count(lab):
     a = lab.gate.do("claude", "claim", "T")
     c = lab.push(a, GOOD)
     lab.gate.do("claude", "submit", "T", run=a["run"])
-    slow, other, check = lab.new_gate(), lab.new_gate(), Gate.check
+    slow, other, check = lab.new_gate(), lab.new_gate(), Gate.examine
 
-    def overtaken(task, t):
-        result = check(slow, task, t)
+    def overtaken(order):
+        result = check(slow, order)
         other.do("claude", "revise", "T", why="8 now", acceptance=TASK["acceptance"].replace("7", "8"))
         run = other.do("claude", "resume", "T")["run"]
         other.do("claude", "submit", "T", run=run, commit=c)
         return result
-    slow.check = overtaken
+    slow.examine = overtaken
     assert slow.advance("T")["state"] == "checking"         # passed the old tests, says nothing about the new ones
     assert other.advance("T")["state"] == "failed"
 

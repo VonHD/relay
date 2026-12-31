@@ -157,7 +157,7 @@ def test_a_run_that_does_not_say_which_attempt_it_is_counts_as_a_rerun(lab, monk
     seen = []
     monkeypatch.setattr(github, "handle", lambda gate, comment, rerun: seen.append(rerun))
     (tmp_path / "event.json").write_text(json.dumps({"comment": {}}))
-    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "event.json")])
+    monkeypatch.setattr(sys, "argv", ["x", "gate", str(tmp_path / "event.json")])
     for k, v in {"RELAY_REMOTE": lab.origin, "RELAY_DIR": str(tmp_path / "g.git")}.items():
         monkeypatch.setenv(k, v)
     for attempt in (None, "1", "2"):

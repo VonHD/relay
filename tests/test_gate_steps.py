@@ -53,19 +53,16 @@ def test_before_anything_is_recorded(lab):  # noqa: F811
 
 
 @pytest.fixture
-def looked_at(lab, monkeypatch):  # noqa: F811
+def looked_at(lab):  # noqa: F811
     """What the gate says about a commit on the task's branch before it runs anything."""
     a = {"branch": "relay/T/a1"}
-    ran = []
-    monkeypatch.setattr(Gate, "run_checks", lambda self, policy, t, base: ran.append(t["commit"]) or ([], 1, ""))
 
     def look(files=None, commit=None, paths=("src/",), push=True):
         if push:
             made = lab.push(a, files or GOOD)
-        ran.clear()
-        found = lab.gate.check("T", {"attempt": 1, "commit": commit or made, "paths": list(paths)})
-        assert found["ok"] == (not found["problems"]) == bool(ran)       # nothing is run once something is wrong
-        return found["problems"]
+        problems, order = lab.gate.look("T", {"attempt": 1, "revision": 0, "commit": commit or made, "paths": list(paths)})
+        assert problems or (order["commit"], order["main"], order["base"]) == (commit or made, lab.main(), lab.main())
+        return problems
     look.lab, look.branch = lab, a["branch"]
     return look
 

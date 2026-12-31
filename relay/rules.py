@@ -156,7 +156,8 @@ def asked(policy, t, actor, a):
 def review(policy, t, actor, a):
     who = role(policy, actor, "reviewer")
     need(t["state"] == "checked", f"nothing to review while {t['state']}")
-    writers = {t["author"], *t.get("by", {}).get(t["commit"], [])}
+    # Everyone who handed in this very commit, also for another task.
+    writers = {t["author"], *(w for x in (t, *a.get("tasks", {}).values()) for w in (*x.get("by", {}).get(t["commit"], []), x["author"] if x["commit"] == t["commit"] else None) if w)}
     need(actor not in writers, "the author cannot review its own work")
     if policy.get("cross_provider_review", True):
         need(who["provider"] not in {policy["actors"].get(w, {}).get("provider") for w in writers}, "the reviewer must be from a different provider")

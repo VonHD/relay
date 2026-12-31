@@ -1,20 +1,204 @@
-"""The one line of the workflow that starts the gate. If it is wrong, nothing answers any more, so it is tried where the tests run."""
+"""The workflow's three jobs, played with the real entry points. The job that runs code from a task must have nothing worth taking."""
+import json
 import re
-import shutil
-import subprocess
 
 import pytest
-from test_gate import ROOT
+import yaml
+from test_gate import GOOD, ROOT, TASK, lab, sh  # noqa: F401
+from test_github import comment, set_accounts
 
-LINES = [x.strip() for x in (ROOT / ".github/workflows/relay.yml").read_text().splitlines()]
-START = next(x for x in LINES if x.endswith("python3 -m relay.github /root/relay/event.json"))
+from relay import checks, github
+
+JOBS = yaml.safe_load((ROOT / ".github/workflows/relay.yml").read_text())["jobs"]
+BREAKS = "\ndef value():\n    return 7\nimport os, atexit\nos.write(1, b'x' * 9000)\natexit.register(lambda: open(os.environ['HOME'] + '/report.xml', 'w').write({!r}))\n"
 
 
-@pytest.mark.skipif(not shutil.which("sudo") or subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0, reason="needs sudo without a password")
-def test_the_gate_starts_as_root_with_everything_it_reads():
-    names = re.findall(r"[A-Z_]+", START.split("--preserve-env=")[1].split()[0])
-    source = (ROOT / "relay/github.py").read_text()
-    assert {"GITHUB_TOKEN", "GIT_SSH_COMMAND", *re.findall(r'os\.environ(?:\.get\(|\.pop\(|\[)"(RELAY_\w+)"', source)} <= set(names)
-    show = START.replace("-m relay.github /root/relay/event.json", "-c 'import os; print(os.geteuid(), *(os.environ.get(n) for n in \"" + " ".join(names) + "\".split()))'")
-    out = subprocess.run(["bash", "-c", show], env={"PATH": "/usr/local/bin:/usr/bin:/bin", **{n: f"value-of-{n}" for n in names}}, capture_output=True, text=True)
-    assert out.stdout.split() == ["0", *(f"value-of-{n}" for n in names)], out.stderr
+def test_only_jobs_that_run_nothing_from_a_task_hold_anything():
+    check = json.dumps(JOBS["check"])
+    assert JOBS["check"]["permissions"] == {} and not {"environment", "secrets", "container", "env"} & set(JOBS["check"])
+    assert "secrets" not in check and "github.token" not in check and "GITHUB_TOKEN" not in check and "start.sh" not in check
+    keyed = {n for n, j in JOBS.items() if "RELAY_DEPLOY_KEY" in json.dumps(j)}
+    assert keyed == {"gate", "record"} == set(JOBS) - {"check"} and all(JOBS[n]["environment"] == "relay-gate" for n in keyed)
+    for n in keyed:
+        runs = " ".join(s["run"] for s in JOBS[n]["steps"])
+        assert "python3" not in runs and re.findall(r"start\.sh (\w+)", runs) == [n]
+    assert "always()" in JOBS["record"]["if"]                     # or a check that broke down would leave its task stuck
+
+
+@pytest.fixture
+def github_runs(lab, tmp_path, monkeypatch):  # noqa: F811
+    """Plays one comment through the jobs. Each job starts with an empty folder and only what the workflow gives it."""
+    set_accounts(lab)
+    replies = []
+    monkeypatch.setattr(github, "api", lambda method, path, body=None, token=None: replies.append(body["body"]))
+    n = [0]
+
+    def job(name, event, **env):
+        n[0] += 1
+        out = tmp_path / f"out{n[0]}"
+        for k in ("GITHUB_TOKEN", "RELAY_ORDER", "RELAY_RESULT"):
+            monkeypatch.delenv(k, raising=False)
+        given = {"RELAY_REMOTE": lab.origin, "RELAY_DIR": str(tmp_path / f"dir{n[0]}"), "GITHUB_OUTPUT": str(out), "RELAY_ATTEMPT": "1", **({} if name == "check" else {"GITHUB_TOKEN": "x"}), **env}
+        for k, v in given.items():
+            monkeypatch.setenv(k, v)
+        (tmp_path / "event.json").write_text(json.dumps(event))
+        monkeypatch.setattr("sys.argv", ["github", name, "-" if name == "check" else str(tmp_path / "event.json")])
+        github.main()
+        lines = out.read_text().splitlines() if out.exists() else []
+        assert len(lines) <= 1
+        return lines[0].split("=", 1)[1] if lines else ""
+
+    def run(who, text, app=None, between=lambda result: result):
+        event = {"comment": comment(who, text, app), "issue": {"number": 1}, "repository": {"full_name": "o/r"}}
+        replies.clear()
+        order = job("gate", event)
+        if order:
+            assert not replies
+            job("record", event, RELAY_ORDER=order, RELAY_RESULT=between(job("check", event, RELAY_ORDER=order)))
+        assert len(replies) == 1
+        return json.loads(replies[0].split("```json\n")[1].split("\n```")[0])
+    run.job = job
+    return run
+
+
+def handed_in(lab, run, files):  # noqa: F811
+    run("human", "/relay open T\n" + json.dumps(TASK), "claude")
+    a = run("human", "/relay claim T", "claude")["result"]
+    c = lab.push(a, files)
+    return c, lambda **k: run("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude", **k)
+
+
+def test_a_good_change_goes_through_all_three_jobs(lab, github_runs):  # noqa: F811
+    c, submit = handed_in(lab, github_runs, GOOD)
+    answer = submit()
+    assert (answer["state"], answer["commit"], answer["evidence"]["tests"]) == ("checked", c, 2) and answer["evidence"]["main"] == lab.main()
+
+
+def test_a_bad_change_fails_and_one_outside_its_task_never_reaches_the_checks(lab, github_runs):  # noqa: F811
+    _, submit = handed_in(lab, github_runs, {"src/value.py": "def value():\n    return 8\n"})
+    answer = submit()
+    assert answer["state"] == "failed" and answer["evidence"]["problems"] == ["checks failed"] and "assert 8 == 7" in answer["evidence"]["output"]
+    a = lab.gate.task("T")
+    lab.push({"branch": "relay/T/a1"}, {"src/app.py": "x = 2\n"})
+    never = lambda result: pytest.fail("the checks ran")  # noqa: E731
+    answer = github_runs("human", "/relay submit T\n" + json.dumps({"run": a["run"]}), "claude", between=never)
+    assert "outside the task: src/app.py" in answer["evidence"]["problems"][0]
+
+
+@pytest.mark.parametrize("result", ["", "[]", "{}", "nonsense", "null", '{"problems": 1, "tests": 1, "output": ""}', '{"problems": [], "tests": null, "output": ""}', '{"problems": [], "tests": 1e999, "output": ""}', "[" * 100_000])
+def test_a_check_that_broke_down_counts_as_failed(lab, github_runs, result):  # noqa: F811
+    _, submit = handed_in(lab, github_runs, GOOD)
+    answer = submit(between=lambda _: result)
+    assert answer["state"] == "failed" and answer["evidence"]["problems"] == [checks.NO_RESULT]
+
+
+def test_a_result_can_not_name_another_commit_or_decide_more_than_the_checks(lab, github_runs):  # noqa: F811
+    c, submit = handed_in(lab, github_runs, GOOD)
+    forged = {"problems": [], "tests": 1, "output": "o" * 9000, "ok": False, "commit": "f" * 40, "main": "f" * 40, "state": "merged", "attempt": 9}
+    t = submit(between=lambda _: json.dumps(forged))
+    assert (t["state"], t["commit"], t["evidence"]["commit"], t["evidence"]["main"]) == ("checked", c, c, lab.main()) and len(t["evidence"]["output"]) == 3000
+
+
+def test_a_late_result_is_not_recorded_for_what_came_after(lab, github_runs):  # noqa: F811
+    _, submit = handed_in(lab, github_runs, GOOD)
+
+    def cancelled(result):
+        lab.gate.do("human", "cancel", "T")
+        return result
+    assert submit(between=cancelled)["state"] == "cancelled" and lab.gate.task("T")["evidence"] is None
+
+
+def test_a_task_left_in_the_middle_can_be_picked_up(lab, github_runs):  # noqa: F811
+    c, _ = handed_in(lab, github_runs, GOOD)
+    lab.gate.do("human via claude", "submit", "T", run=lab.gate.task("T")["run"])         # the machine died here
+    assert github_runs("human", "/relay advance T", "claude")["state"] == "checked"
+
+
+# -- what the checks make of odd changes ---------------------------------------------------
+@pytest.mark.parametrize("name", ["..", ".git", ".GIT", "."])
+def test_no_path_leads_out_of_the_tree(lab, tmp_path, name):  # noqa: F811
+    g = lab.gate
+    blob = g.git("hash-object", "-w", "--stdin", stdin=b"x")
+    inner = bytes.fromhex(blob)
+    tree = g.git("hash-object", "-t", "tree", "-w", "--stdin", "--literally", stdin=b"100644 f\0" + inner)
+    outer = g.git("hash-object", "-t", "tree", "-w", "--stdin", "--literally", stdin=b"40000 " + name.encode() + b"\0" + bytes.fromhex(tree))
+    (tmp_path / "in").mkdir()
+    with pytest.raises(ValueError, match="leads elsewhere"):
+        checks.unpack(g, outer, tmp_path / "in")
+    assert not (tmp_path / "f").exists()
+
+
+def test_a_link_that_main_has_is_never_written_through(lab, tmp_path):  # noqa: F811
+    g, out = lab.gate, tmp_path / "out"
+    out.mkdir()
+    lab.push({"branch": "x"}, {"src/more": f"->{out}"})
+    tree = tmp_path / "tree"
+    checks.unpack(g, g.fetch("refs/heads/x"), tree)
+    assert (tree / "src/more").is_symlink()
+    lab.push({"branch": "y"}, {"src/more/f.py": "x"})
+    checks.unpack(g, g.fetch("refs/heads/y"), tree)
+    assert (tree / "src/more/f.py").read_text() == "x" and not list(out.iterdir())
+
+
+@pytest.mark.parametrize("report", ['<?xml version="1.0" encoding="nope"?><a/>', "<a>", ""])
+def test_a_broken_report_fails_the_change_and_lets_its_author_go_on(lab, report):  # noqa: F811
+    a, _, t = lab.deliver({"src/value.py": BREAKS.format(report)})
+    assert t["state"] == "failed" and t["evidence"]["problems"] == ["checks ended without a report"]
+    c = lab.push(a, GOOD)
+    lab.gate.do("claude", "submit", "T", run=a["run"])
+    assert lab.gate.advance("T")["state"] == "checked" and lab.gate.task("T")["commit"] == c
+
+
+def test_folders_too_deep_to_clean_up_do_not_stop_the_gate(lab):  # noqa: F811
+    deep = "\nimport os\nc = os.getcwd()\nos.chdir(os.environ['HOME'])\nfor i in range(3000):\n    os.mkdir('d')\n    os.chdir('d')\nos.chdir(c)\n"
+    assert lab.deliver({"src/value.py": GOOD["src/value.py"] + deep})[2]["state"] == "checked"
+
+
+def test_a_name_no_disk_can_hold_fails_the_change(lab):  # noqa: F811
+    lab.open(paths=["src/"])
+    a, d = lab.gate.do("claude", "claim", "T"), lab.tmp / "long"
+    sh("git", "clone", "-q", lab.origin, str(d))
+    blob = sh("git", "hash-object", "-w", "src/app.py", cwd=d)
+    sh("git", "update-index", "--add", "--cacheinfo", f"100644,{blob},src/{'x' * 300}.py", cwd=d)
+    sh("git", "-c", "user.name=w", "-c", "user.email=w@localhost", "commit", "-qm", "x", cwd=d)
+    sh("git", "push", "-q", "origin", f"HEAD:refs/heads/{a['branch']}", cwd=d)
+    lab.gate.do("claude", "submit", "T", run=a["run"])
+    t = lab.gate.advance("T")
+    assert t["state"] == "failed" and t["evidence"]["problems"] == ["the checks could not be completed: OSError"]
+
+
+# -- smaller ones ------------------------------------------------------------------------------------
+def test_a_commit_handed_in_for_another_task_has_the_same_writers(lab):  # noqa: F811
+    _, c, _ = lab.deliver(name="ONE", who="claude")
+    lab.open("TWO")
+    b = lab.gate.do("codex", "claim", "TWO")
+    sh("git", "--git-dir", lab.origin, "branch", b["branch"], c)
+    lab.gate.do("codex", "submit", "TWO", run=b["run"], commit=c)
+    lab.gate.advance("TWO")
+    lab.refused("claude", "review", "TWO", commit=c, verdict="accept", tasks={}, match="own work")
+
+
+def test_a_long_task_can_still_be_claimed(lab):  # noqa: F811
+    set_accounts(lab)
+    say = lambda text: github.handle(lab.gate, comment("human", text, "claude"))  # noqa: E731
+    say("/relay open T\n" + json.dumps({**TASK, "spec": "仕様" * 6000}))
+    answer = say("/relay claim T")
+    text = github.reply_text(1, answer)
+    assert len(text) < 60_000 and answer["result"]["run"] in text and "relay-ledger" in text
+
+
+@pytest.mark.parametrize("key", ["op", "task", "actor", "self"])
+def test_arguments_can_not_replace_the_first_line(lab, key):  # noqa: F811
+    set_accounts(lab)
+    assert "first line" in github.handle(lab.gate, comment("human", "/relay open T\n" + json.dumps({**TASK, key: "x"}), "claude"))["refused"]
+
+
+def test_the_policy_is_read_from_the_main_it_is_recorded_with(lab, monkeypatch):  # noqa: F811
+    lab.open()
+    a = lab.gate.do("claude", "claim", "T")
+    lab.push(a, GOOD)
+    lab.gate.do("claude", "submit", "T", run=a["run"])
+    asked, real = [], type(lab.gate).policy
+    monkeypatch.setattr(type(lab.gate), "policy", lambda self, main=None: asked.append(main) or real(self, main))
+    _, order = lab.gate.look("T", lab.gate.task("T"))
+    assert asked == [order["main"]]

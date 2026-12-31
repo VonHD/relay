@@ -2,6 +2,7 @@
 
 `test_rules.py` does the same for the rules. The stories in the other tests use the real gate."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -227,12 +228,12 @@ def test_refusals_and_repeats_on_a_pull_request():
 @pytest.mark.parametrize("answer, pull, posted", [(None, False, 0), ({"ok": False, "refused": "no @codex"}, False, 1), ({"ok": False, "refused": "no"}, True, 1)])
 def test_it_answers_only_when_there_is_something_to_say(monkeypatch, tmp_path, answer, pull, posted):
     sent = []
-    monkeypatch.setattr(github, "Gate", lambda remote, folder: (remote, folder))
+    monkeypatch.setattr(github, "Gate", lambda remote, folder, elsewhere: SimpleNamespace(order=None) if elsewhere else pytest.fail("it would run code beside the key"))
     monkeypatch.setattr(github, "handle", lambda gate, comment, rerun: None if pull else answer)
     monkeypatch.setattr(github, "handle_pull", lambda gate, event, get, rerun: answer if pull else None)
     monkeypatch.setattr(github, "api", lambda method, path, body=None, token=None: sent.append((method, path, body["body"], token)))
     (tmp_path / "e.json").write_text(json.dumps({"comment": {"id": 4}, "repository": {"full_name": "o/r"}, "issue": {"number": 1, **({"pull_request": {"url": "u"}} if pull else {})}}))
-    monkeypatch.setattr("sys.argv", ["x", str(tmp_path / "e.json")])
+    monkeypatch.setattr("sys.argv", ["x", "gate", str(tmp_path / "e.json")])
     for k, v in {"GITHUB_TOKEN": "t", "RELAY_REMOTE": "r", "RELAY_DIR": "d", "RELAY_ATTEMPT": "1"}.items():
         monkeypatch.setenv(k, v)
     github.main()

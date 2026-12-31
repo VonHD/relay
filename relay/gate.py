@@ -5,25 +5,19 @@ is a compare-and-swap push, so any number of gate processes can run and only one
 """
 import json
 import os
-import shutil
-import signal
-import stat
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import rules, state
+from . import checks, rules, state
 from .rules import Refused, Repeated, need
 
 LEDGER = "refs/heads/relay-ledger"
 MAIN = "refs/heads/main"
 IDENTITY = {"GIT_AUTHOR_NAME": "relay-gate", "GIT_AUTHOR_EMAIL": "relay-gate@localhost", "GIT_COMMITTER_NAME": "relay-gate", "GIT_COMMITTER_EMAIL": "relay-gate@localhost", "TZ": "UTC"}
 GIVE_UP = 1800         # seconds. Longer than one run of the gate can take on GitHub
-ACCEPTANCE = "relay_acceptance/test_acceptance.py"
 
 
 NOTE_OPS = ("note", "confirm", "settle")
@@ -48,22 +42,14 @@ def order(request):
     return int(request) if str(request).isdecimal() else 0
 
 
-def own_file(path, owner, limit=20_000_000):
-    """What the code under test left in a plain file of its own. Anything else could lead to somebody else's file, or block."""
-    with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
-        s = os.fstat(f.fileno())
-        if not stat.S_ISREG(s.st_mode) or s.st_uid != owner or s.st_size > limit:
-            raise ValueError("not a plain file of its own")
-        return f.read(limit)
-
-
 class Conflict(Exception):
     pass
 
 
 class Gate:
-    def __init__(self, remote, workdir, actor="relay-gate"):
-        self.remote, self.dir, self.me = remote, Path(workdir), actor
+    def __init__(self, remote, workdir, actor="relay-gate", elsewhere=False):
+        """`elsewhere`: whoever uses this gate runs the checks on another machine. Always do so where this one holds a key."""
+        self.remote, self.dir, self.me, self.elsewhere, self.order = remote, Path(workdir), actor, elsewhere, None
         if not (self.dir / "HEAD").exists():
             subprocess.run(["git", "init", "-q", "--bare", str(self.dir)], check=True)
 
@@ -106,8 +92,8 @@ class Gate:
         return self.git("cat-file", "-t", commit, check=False) == "commit"
 
     # -- ledger -----------------------------------------------------------------------------------
-    def policy(self):
-        main = self.fetch(MAIN)
+    def policy(self, main=None):
+        main = main or self.fetch(MAIN)
         policy = json.loads(self.git("show", f"{main}:relay/policy.json"))
         policy["actors"][self.me] = {"roles": ["gate"], "provider": "relay"}
         return policy
@@ -154,7 +140,7 @@ class Gate:
             need(where != "notes" or name.startswith(policy.get("note_prefix", "")), f"this repository is public: note names must start with {policy.get('note_prefix')} and hold synthetic text only")
             tables, now = {f: self.all(f, tip) for f in FOLDERS}, clock()
             # Read in the same turn as the write, so a delegation can't be overspent or outlive its end.
-            known = {"now": now} if where == "delegations" else {"now": now, "tasks": tables["tasks"], "delegations": tables["delegations"]} if op == "merge" else {}
+            known = {"now": now} if where == "delegations" else {"now": now, "tasks": tables["tasks"], "delegations": tables["delegations"]} if op == "merge" else {"tasks": tables["tasks"]} if op == "review" else {}
             new = APPLY[where](policy, tables[where].get(name), actor, op, {**args, **known})
             # The id matters: two identical events in the same second would otherwise be the same
             # commit, and git would tell both writers that their push succeeded.
@@ -233,7 +219,11 @@ class Gate:
         t = self.task(task)
         try:
             if t["state"] == "checking":
-                t = self.record(task, self.me, "checked", {**{k: t[k] for k in ("commit", "attempt", "revision")}, **self.check(task, t)})
+                problems, order = self.look(task, t)
+                if not problems and self.elsewhere:
+                    self.order = order          # another machine runs the checks, and `report` records what they found
+                    return t
+                t = self.report(order, *([problems] if problems else self.examine(order)))
             if t["state"] == "reviewed":            # refused while the owner still has to approve
                 t = self.record(task, self.me, "merge", {})
         except Refused:                         # another gate process already did this step
@@ -282,16 +272,18 @@ class Gate:
             raise Refused("main moved at the same moment, so nothing was changed; bring the pull request up to date and send its new commit") from None
         return done
 
-    def check(self, task, t):
-        """Run the project's checks on exactly this commit. The code under test is not trusted."""
-        policy, main = self.policy(), self.fetch(MAIN)
-        problems, tests, output = [], 0, ""
+    def look(self, task, t):
+        """What git alone can tell about the submitted commit: (problems, order). Nothing of it is run or checked out
+        here. The order names everything the checks need, so that their result can't be about anything else."""
+        main, ledger = self.fetch(MAIN), self.fetch(LEDGER)
+        policy, problems = self.policy(main), []
+        order = {"task": task, **{k: t[k] for k in ("commit", "attempt", "revision")}, "main": main, "ledger": ledger, "base": None}
         tip = self.fetch(f"refs/heads/{rules.branch(task, t['attempt'])}")
         if not tip or not self.has(t["commit"]) or not self.is_ancestor(t["commit"], tip):
-            return {"ok": False, "problems": ["the submitted commit is no longer on its branch"], "tests": 0, "output": ""}
-        base = self.git("merge-base", main, t["commit"], check=False)
+            return ["the submitted commit is no longer on its branch"], order
+        order["base"] = base = self.git("merge-base", main, t["commit"], check=False)
         if not base:
-            return {"ok": False, "problems": ["shares no history with main"], "tests": 0, "output": ""}
+            return ["shares no history with main"], order
         fields = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", base, t["commit"], raw=True).decode(errors="replace").strip().split("\0")
         changed = [(meta.split()[1], path) for meta, path in zip(fields[::2], fields[1::2])]
         if not changed:
@@ -303,66 +295,20 @@ class Gate:
                 problems.append(f"links and submodules are not accepted: {path}")
             if set(path.split("/")) & set(policy.get("never_changed", [])):
                 problems.append(f"files that steer agents or tests can't be changed by a task: {path}")
-        if not problems:
-            problems, tests, output = self.run_checks(policy, t, base)
-        return {"ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:], "main": main}
+        return problems, order
 
-    def unpack(self, commit, tree, *paths):
-        """Every file, as a checkout would have it. `git archive` would obey a .gitattributes that hides some."""
-        with tempfile.TemporaryDirectory() as d:
-            index = {"GIT_INDEX_FILE": f"{d}/index"}
-            self.git("read-tree", commit, env=index)
-            files = self.git("ls-files", "-z", "--", *paths, env=index, raw=True)
-            self.git(f"--work-tree={tree}", "checkout-index", "-q", "-f", "-z", "--stdin", stdin=files, env=index)
+    def examine(self, order):
+        """Run what the order names. This needs no key, and nothing it returns is trusted."""
+        for ref in (MAIN, LEDGER, f"refs/heads/{rules.branch(order['task'], order['attempt'])}"):
+            self.fetch(ref)
+        if not self.has(order["commit"]):
+            return ["the submitted commit is no longer on its branch"], 0, ""
+        return checks.run(self, self.policy(order["main"]), self.read(order["task"], order["ledger"]), order["base"])
 
-    def run_checks(self, policy, t, base):
-        top = Path(tempfile.mkdtemp(prefix="relay-check-"))
+    def report(self, order, problems, tests=0, output=""):
+        """Record what the checks found about the commit that the order named."""
         try:
-            top.chmod(0o711)                    # the code under test owns `home` and nothing else, so it can't replace what the gate reads
-            home = top / "home"
-            tree = home / "tree"
-            tree.mkdir(parents=True)
-            self.unpack(t["commit"], tree)
-            # Tests that main already has are restored, so a change cannot weaken them.
-            protected = [p for p in policy["protected_tests"] if self.git("ls-tree", base, p.rstrip("/"))]
-            if protected:
-                self.unpack(base, tree, *protected)
-            (tree / ACCEPTANCE).parent.mkdir(exist_ok=True)
-            (tree / ACCEPTANCE).write_text(t["acceptance"])
-            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "PYTHONPATH": str(tree / policy["check"]["pythonpath"]), "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
-            drop = {}
-            if os.geteuid() == 0:               # never run a candidate's code as root
-                subprocess.run(["chown", "-R", "nobody", str(home)], check=True)
-                drop = {"user": "nobody", "group": "nogroup", "extra_groups": []}
-            cmd = [sys.executable if c == "python3" else c for c in policy["check"]["command"]] + [ACCEPTANCE, f"--junitxml={home}/report.xml"]
-            with open(top / "output.txt", "w+b", opener=lambda path, flags: os.open(path, flags, 0o600)) as out:
-                owner = home.stat().st_uid
-                p = subprocess.Popen(cmd, cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, **drop)
-                try:
-                    code = p.wait(policy["check"]["timeout"])
-                except subprocess.TimeoutExpired:
-                    code = None
-                finally:
-                    try:
-                        os.killpg(p.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    p.wait()
-                out.seek(max(0, out.seek(0, os.SEEK_END) - 12000))
-                output = out.read().decode(errors="replace")
-            if code is None:
-                return ["checks timed out"], 0, output
-            try:
-                cases = list(ET.fromstring(own_file(home / "report.xml", owner)).iter("testcase"))
-            except (OSError, ValueError, ET.ParseError):
-                return ["checks ended without a report"], 0, output
-            ran = [c for c in cases if c.find("skipped") is None]
-            accepted = [c for c in ran if c.get("classname", "").startswith("relay_acceptance.") and c.find("failure") is None and c.find("error") is None]
-            problems = []
-            if code:
-                problems.append("checks failed")
-            elif len(accepted) < t["min_tests"]:
-                problems.append(f"only {len(accepted)} of at least {t['min_tests']} acceptance tests passed")
-            return problems, len(ran), output
-        finally:
-            shutil.rmtree(top, ignore_errors=True)
+            return self.record(order["task"], self.me, "checked", {**{k: order[k] for k in ("commit", "attempt", "revision", "main")},
+                               "ok": not problems, "problems": problems[:20], "tests": tests, "output": output[-3000:]})
+        except Refused:                         # another gate process already did this step
+            return self.task(order["task"])

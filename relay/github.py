@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 
+from . import checks
 from .adapters import codex_review as automatic
 from .adapters import signatures
 from .gate import DELEGATION_OPS, LEDGER, NOTE_OPS, Gate
@@ -63,6 +64,7 @@ def handle(gate, comment, rerun=False):
         # Two commits that share their first characters are quickly made, and the owner has seen only one of them.
         need(op not in ("approve", "adopt", "confirm") or not commit or len(commit) == 40, "give all 40 characters of the id; STATE.md has the line to copy")
         need(not gate.policy()["actors"].get(identity(comment), {}).get("automatic"), "an automatic reviewer gives no commands")
+        need(not {"self", "actor", "op", "task"} & set(args), "the operation and the task belong in the first line, and GitHub says who you are")
         for k in ("request", "written", "sent", "at", "now"):    # these come from GitHub, never from the text
             args.pop(k, None)
         if op in NOTE_OPS:
@@ -213,23 +215,42 @@ def reply_text(comment_id, answer):
     if not answer["ok"]:
         head = f"Refused: {answer['refused']}"
     else:
+        long = {k for k in ("spec", "previous") if len(json.dumps(answer["result"].get(k))) > 5000} if len(json.dumps(answer)) > 50_000 else ()
+        answer = {**answer, "result": {**answer["result"], **{k: "too long for a comment; it is in the task's file on the branch relay-ledger" for k in long}}}
         head = f"State: **{answer['state']}**" + (f" at `{answer['commit'][:7]}`" if answer["commit"] else "")
     data = json.dumps(answer, indent=1).replace("```", "'''").replace("@", "\\u0040")    # the same JSON, but quoting a request does not repeat it
     return f"{MARK.format(comment_id)}\n{head}\n\n<details><summary>Details</summary>\n\n```json\n{data}\n```\n\n</details>"
 
 
+def hand_on(name, value):
+    """An output of this job, for the next one. JSON without line breaks, so it can't hold a second output."""
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        f.write(f"{name}={json.dumps(value)}\n")
+
+
 def main():
-    """Entry point of the workflow."""
-    with open(sys.argv[1]) as f:
+    """Entry point of the workflow's three jobs. `gate` carries out a comment. If that leaves something to check, `check`
+    does so on a machine without a key, and `record` writes down what it found."""
+    step, path = sys.argv[1:]
+    if step == "check":
+        order = json.loads(os.environ["RELAY_ORDER"])
+        problems, tests, output = Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"]).examine(order)
+        return hand_on("result", {"problems": problems, "tests": tests, "output": output[-3000:]})
+    with open(path) as f:
         event = json.load(f)
     comment = event["comment"]
     token = os.environ.pop("GITHUB_TOKEN")
-    gate = Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"])
+    gate = Gate(os.environ["RELAY_REMOTE"], os.environ["RELAY_DIR"], elsewhere=True)
     rerun = os.environ.get("RELAY_ATTEMPT") != "1"    # unknown counts as a rerun
-    if event.get("issue", {}).get("pull_request"):
+    if step == "record":
+        t = gate.report(json.loads(os.environ["RELAY_ORDER"]), *checks.reading(os.environ.get("RELAY_RESULT", "")))
+        answer = {"ok": True, "result": {}, "state": t["state"], "commit": t["commit"], "evidence": t["evidence"]}
+    elif event.get("issue", {}).get("pull_request"):
         answer = handle_pull(gate, event, lambda path: api("GET", path, token=token), rerun)
     else:
         answer = handle(gate, comment, rerun=rerun)
+    if gate.order:
+        return hand_on("order", gate.order)             # the answer follows once the checks are done
     if answer:
         api("POST", f"/repos/{event['repository']['full_name']}/issues/{event['issue']['number']}/comments", {"body": reply_text(comment["id"], answer)}, token)
 
@@ -250,7 +271,11 @@ class RemoteGate(Gate):
                 if c["user"]["login"] == GATE_BOT and c["body"].startswith(MARK.format(n)):
                     answer = json.loads(c["body"].split("```json\n")[1].split("\n```")[0])
                     need(answer["ok"], answer.get("refused"))
-                    return answer["result"]
+                    result = answer["result"]
+                    if op in ("claim", "resume"):
+                        t = self.task(task)             # the comment may have been too short for these
+                        result.update(spec=t["spec"], previous=t["evidence"])
+                    return result
             time.sleep(5)
         raise Refused("the gate did not answer in time; read the ledger before asking again")
 

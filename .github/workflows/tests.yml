@@ -12,7 +12,7 @@ jobs:
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git fetch -q origin "$COMMIT"
           git checkout -q "$COMMIT"
-          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1 pytest-xdist==3.9.0
+          sudo python3 -m pip install -q --break-system-packages pytest==9.1.1 pytest-xdist==3.9.0 pyyaml
           python3 -m pytest -q -n 4 tests tools/tests
           TZ=Asia/Manila python3 -m pytest -q -n 4 tests/test_automatic_review.py
         env:
