@@ -8,7 +8,7 @@ None.
 
 ## Work in progress
 
-- **task-waits**: reviewed, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
+- **task-waits**: merging, attempt 1 held by VonHD via claude, merges only with the owner's approval. Asked: Show who each task was waiting for, so that we can see whether the owner, a reviewer or a worker costs the most time. Add \`tools/waits.py\` with a pure function \`waits(events, now)\`. \`events\` is what \`Gate.history()\` returns: a list of dictionaries in ledger order with at least \`at\` (ISO 8601 with an offset), \`folder\`, \`name\`, \`actor\`, \`op\` and \`state\`. \`now\` is an aware datet…
 
 ## Delegated by the owner
 
@@ -40,6 +40,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-31 08:44 UTC: relay-gate merge **task-waits**
 - 2026-12-31 08:44 UTC: VonHD approve **task-waits**
 - 2026-12-30 23:40 UTC: chatgpt-codex-connector\[bot\] review **task-waits**
 - 2026-12-30 23:38 UTC: relay-gate asked **task-waits**
@@ -59,4 +60,3 @@ None.
 - 2026-12-29 17:05 UTC: VonHD via claude claim **pilot-stock**
 - 2026-12-29 17:05 UTC: VonHD via claude claim **pilot-renewals**
 - 2026-12-29 17:05 UTC: chatgpt-codex-connector\[bot\] review **ticket-summary**
-- 2026-12-29 17:04 UTC: VonHD via claude open **pilot-stock**
