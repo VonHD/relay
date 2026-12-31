@@ -40,6 +40,7 @@ None.
 
 ## Last 20 events
 
+- 2026-12-31 08:44 UTC: VonHD adopt **28**
 - 2026-12-31 08:44 UTC: relay-gate merge **task-waits**
 - 2026-12-31 08:44 UTC: VonHD approve **task-waits**
 - 2026-12-30 23:40 UTC: chatgpt-codex-connector\[bot\] review **task-waits**
@@ -59,4 +60,3 @@ None.
 - 2026-12-29 17:05 UTC: VonHD via claude cancel **ticket-summary** (The exercise is finished. It was never meant to be merged.)
 - 2026-12-29 17:05 UTC: VonHD via claude claim **pilot-stock**
 - 2026-12-29 17:05 UTC: VonHD via claude claim **pilot-renewals**
-- 2026-12-29 17:05 UTC: chatgpt-codex-connector\[bot\] review **ticket-summary**
