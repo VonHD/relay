@@ -16,6 +16,8 @@ jobs:
           git checkout -q "$COMMIT"
           sudo python3 -m pip install -q --break-system-packages pytest==9.1.1 pytest-xdist==3.9.0 pyyaml
           python3 -m pytest -q -n 4 tests tools/tests
+          # These are skipped above, because only root can give up its rights.
+          sudo python3 -m pytest -q -p no:cacheprovider tests/test_checks.py tests/test_gate.py::test_candidate_code_runs_unprivileged_without_our_environment
           TZ=Asia/Manila python3 -m pytest -q -n 4 tests/test_automatic_review.py
   # Comments always start the workflow that is on main, so a changed gate could not be tried before it counts. These three
   # jobs play its parts here: the start with a made-up key, and the checks on a commit that passed them long ago.
